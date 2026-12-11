@@ -143,6 +143,7 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid var(-
 <script src="../family-sync.js"></script>
 <script type="module">
 import * as QW from '../copilot/questworld.mjs';
+import * as FD from './family-data.mjs';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -169,7 +170,7 @@ function tick() {
 }
 
 /* ---------- data from the family channel ---------- */
-const calFeed = () => load('board_cal', { events: [] });
+const calFeed = () => FD.on(localStorage) ? FD.calendar(localStorage) : load('board_cal', { events: [] });
 const eventsOn = k => (calFeed().events || []).filter(e => e.date === k).sort((a, b) => (a.start ? 1 : 0) - (b.start ? 1 : 0) || String(a.start || '').localeCompare(String(b.start || '')));
 function dinners() {
   const plans = load('kit_plans', {}), mon = monday(todayD());
@@ -182,6 +183,7 @@ const DKEY = ['mon','tue','wed','thu','fri','sat','sun'];
 let tab = 'today', sync = null;
 const CAL = { view: 'month', at: todayD() };
 function statusText() {
+  if (FD.on(localStorage) && !(sync && sync.on())) return FD.statusText(FD.state(localStorage));
   const st = sync ? sync.state() : {};
   const last = st.last ? new Intl.DateTimeFormat('en-AU', { timeZone: TZ, hour: 'numeric', minute: '2-digit' }).format(new Date(st.last)) : 'not yet';
   const fresh = calFeed().updatedISO ? new Intl.DateTimeFormat('en-AU', { timeZone: TZ, weekday: 'short', hour: 'numeric', minute: '2-digit' }).format(new Date(calFeed().updatedISO)) : '';
@@ -268,7 +270,7 @@ function calGo(a) {
 }
 
 function render() {
-  if (!sync || !sync.on()) { $('nav').hidden = true; $('app').innerHTML = setupHtml(); return; }
+  if ((!sync || !sync.on()) && !FD.on(localStorage)) { $('nav').hidden = true; $('app').innerHTML = setupHtml(); return; }
   $('nav').hidden = false;
   document.querySelectorAll('.nav [data-tab]').forEach(b => b.dataset.tab === tab ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
   $('app').innerHTML = header() + (tab === 'cal' ? calHtml() : tab === 'meals' ? mealsHtml() : tab === 'quests' ? questsHtml() : todayHtml());
@@ -277,23 +279,27 @@ function render() {
 
 /* ---------- setup + grown-up lock ---------- */
 function setupHtml() {
-  return `<div class="card setup"><h2 style="font-family:var(--display);font-size:1.8rem">👨‍👩‍👧‍👦 Our Family board</h2>
-    <p>A grown-up sets this up once on this iPad. First, turn on <b>Sync → Family board</b> in Life Hub on your phone.</p>
-    <label for="sPass"><b>Family passcode</b> (the one you picked in Life Hub)</label><input id="sPass" type="password" autocomplete="off" style="min-height:52px;border:1px solid var(--line);border-radius:12px;padding:12px;background:var(--bg)">
-    <label for="sTok"><b>GitHub key for this iPad</b></label><input id="sTok" type="password" autocomplete="off" spellcheck="false" placeholder="ghp_…" style="min-height:52px;border:1px solid var(--line);border-radius:12px;padding:12px;background:var(--bg)">
-    <p class="empty"><a href="https://github.com/settings/tokens/new?scopes=gist&description=Family%20board%20iPad" target="_blank" rel="noopener">Make a key</a> (gist access only, already ticked). It stays on this iPad.</p>
+  return `<div class="card setup"><h2 style="font-family:var(--display);font-size:1.8rem">👨‍👩‍👧‍👦 Family Hub</h2>
+    <p>A grown-up sets this up once on this iPad.</p>
+    <label for="fdTok"><b>Family Hub key for this iPad</b></label><input id="fdTok" type="password" autocomplete="off" spellcheck="false" placeholder="github_pat_…" style="min-height:52px;border:1px solid var(--line);border-radius:12px;padding:12px;background:var(--bg)">
+    <details class="hint"><summary>How to make the key</summary><ol><li>On github.com: Settings → Developer settings → Fine-grained tokens → Generate new token.</li><li>Name it "Kitchen iPad". Repository access: <b>Only select repositories → family-hub-data</b>.</li><li>Permissions: Contents → <b>Read-only</b>. Nothing else.</li><li>Copy it and paste it here. It stays on this iPad. Delete it on GitHub any time to cut this iPad off.</li></ol></details>
+    <label for="fdCode"><b>Grown-up code</b> (6 or more numbers, to open settings on this iPad)</label><input id="fdCode" type="password" inputmode="numeric" autocomplete="off" style="min-height:52px;border:1px solid var(--line);border-radius:12px;padding:12px;background:var(--bg)">
     <p class="err" id="sErr" style="color:var(--coral);font-weight:700"></p>
-    <button class="btn go" data-act="connect">Unlock the board</button></div>`;
+    <button class="btn go" data-act="fd-connect">Start the Family Hub</button></div>`;
 }
 function openSheet(html) { $('sheet').innerHTML = `<div class="sheet-bg" data-act="close-bg"><div class="sheet" role="dialog" aria-modal="true">${html}</div></div>`; const f = $('sheet').querySelector('input,textarea'); if (f) f.focus(); }
 const closeSheet = () => { $('sheet').innerHTML = ''; };
 function lockSheet() {
   openSheet(`<h2>🔒 Grown-ups only</h2><label for="lPass">Family passcode</label><input id="lPass" type="password" autocomplete="off"><p class="err" id="lErr"></p>
     <div class="btns"><button class="btn soft" data-act="close">Cancel</button><button class="btn go" data-act="unlock">Open settings</button></div>`);
+  if (!(sync && sync.on())) { const l = $('sheet').querySelector('label[for=lPass]'); if (l) l.textContent = 'Grown-up code'; }
 }
 function settingsSheet() {
   const qw = QW.readState(localStorage);
   openSheet(`<h2>Settings</h2>
+    <p class="hint">Family Hub calendar: ${esc(FD.on(localStorage) ? FD.statusText(FD.state(localStorage)) : 'not connected')}. To swap the key, paste a new one (family-hub-data only, Contents: Read-only).</p>
+    <input id="fdTok" type="password" autocomplete="off" spellcheck="false" placeholder="github_pat_…">
+    <div class="btns"><button class="btn go" data-act="fd-save">Save Family Hub key</button></div>
     <p class="hint">QuestWorld: ${qw.none ? 'not connected' : qw.error ? 'key needs replacing' : 'connected ✓'}. Paste a <b>read-only</b> key for questworld-sync (GitHub → Fine-grained tokens → only questworld-sync → Contents: Read-only).</p>
     <input id="qwTok" type="password" autocomplete="off" spellcheck="false" placeholder="github_pat_…">
     <div class="btns"><button class="btn go" data-act="qw-save">Save QuestWorld key</button>${qw.none ? '' : '<button class="btn soft" data-act="qw-forget">Remove it</button>'}</div>
@@ -305,7 +311,7 @@ function addSheet() {
   openSheet(`<h2>＋ Add</h2>
     <label for="aShop"><b>🛒 Shopping item</b></label><div class="btns"><input id="aShop" placeholder="e.g. milk"><button class="btn go" data-act="add-shop">Add</button></div>
     <label for="aNote"><b>📌 Note for the board</b></label><textarea id="aNote" rows="2" placeholder="e.g. Bin night tonight"></textarea><button class="btn go" data-act="add-note">Pin note</button>
-    <a class="btn soft" href="https://calendar.google.com/calendar/r/eventedit" target="_blank" rel="noopener">📅 Add an event in Google Calendar</a>
+    <a class="btn soft" href="calshow://">📅 Add an event in Apple Calendar</a>
     <p class="hint">New events show here after the next calendar update.</p>
     <button class="btn soft" data-act="close">Close</button>`);
 }
@@ -327,7 +333,16 @@ document.addEventListener('click', async e => {
   if (a === 'close' || (a === 'close-bg' && e.target === t)) closeSheet();
   else if (a === 'add') addSheet();
   else if (a === 'lock') lockSheet();
-  else if (a === 'unlock') { if (await sync.checkPasscode($('lPass').value)) settingsSheet(); else $('lErr').textContent = "That's not the family passcode."; }
+  else if (a === 'unlock') { const v = $('lPass').value; if (sync && sync.on() ? await sync.checkPasscode(v) : await FD.checkGrownupCode(localStorage, v)) settingsSheet(); else $('lErr').textContent = sync && sync.on() ? "That's not the family passcode." : "That's not the grown-up code."; }
+  else if (a === 'fd-connect') {
+    $('sErr').textContent = 'Checking…';
+    if (!FD.saveToken(localStorage, $('fdTok').value)) { $('sErr').textContent = "That doesn't look like a GitHub key."; return; }
+    if (!FD.hasGrownupCode(localStorage) && !(await FD.setGrownupCode(localStorage, $('fdCode').value))) { FD.forget(localStorage); $('sErr').textContent = 'The grown-up code needs 6 or more numbers.'; return; }
+    const st = await FD.refresh({ ls: localStorage, fetchFn: (...x) => fetch(...x) });
+    if (st.error === 'key') { FD.forget(localStorage); $('sErr').textContent = "GitHub didn't accept that key. Check it can read family-hub-data."; return; }
+    $('sErr').textContent = ''; render(); toast('The Family Hub is ready ✓');
+  }
+  else if (a === 'fd-save') { if (FD.saveToken(localStorage, $('fdTok').value)) { closeSheet(); await FD.refresh({ ls: localStorage, fetchFn: (...x) => fetch(...x) }); render(); toast('Family Hub key saved ✓'); } else toast("That doesn't look like a key."); }
   else if (a === 'add-shop') { if (addShop($('aShop').value)) { closeSheet(); toast('Added to the list ✓'); render(); } }
   else if (a === 'add-note') { const v = $('aNote').value.trim(); if (v) { save('board_notes', [...load('board_notes', []), { id: uid(), text: v.slice(0, 200), at: new Date().toISOString() }]); closeSheet(); toast('Pinned ✓'); render(); } }
   else if (a === 'connect') {
@@ -337,20 +352,25 @@ document.addEventListener('click', async e => {
   }
   else if (a === 'qw-save') { if (QW.saveToken(localStorage, $('qwTok').value)) { closeSheet(); toast('QuestWorld connected ✓'); refreshQW(true); } else toast("That doesn't look like a key."); }
   else if (a === 'qw-forget') { QW.forget(localStorage); closeSheet(); render(); }
-  else if (a === 'sync-now') { closeSheet(); await sync.syncNow(); refreshQW(true); render(); }
-  else if (a === 'disconnect') { sync.disconnect(); QW.forget(localStorage); closeSheet(); render(); }
+  else if (a === 'sync-now') { closeSheet(); if (sync && sync.on()) await sync.syncNow(); await refreshFD(); refreshQW(true); render(); }
+  else if (a === 'disconnect') { if (sync) sync.disconnect(); QW.forget(localStorage); FD.forget(localStorage); closeSheet(); render(); }
 });
 
 let qwAt = 0;
 async function refreshQW(force) { if (!force && Date.now() - qwAt < 180000) return; qwAt = Date.now(); const s = await QW.refresh({ ls: localStorage, fetchFn: (...a) => fetch(...a), today: todayISO() }); if (!s.none) render(); }
+
+async function refreshFD() { if (!FD.on(localStorage)) return; await FD.refresh({ ls: localStorage, fetchFn: (...x) => fetch(...x) }); render(); }
+const hubOn = () => (sync && sync.on()) || FD.on(localStorage);
 
 sync = window.FamilySync ? FamilySync.init({ onRemoteChange: render }) : null;
 document.addEventListener('family-sync-state', () => { const st = $('status'); if (st) st.textContent = statusText(); });
 if (sync && sync.on()) sync.startPolling(90000);
 render();
 setInterval(tick, 20000);
-setInterval(() => { if (sync && sync.on()) refreshQW(false); }, 60000);
-if (sync && sync.on()) refreshQW(true);
+setInterval(() => { if (hubOn()) refreshQW(false); }, 60000);
+if (hubOn()) refreshQW(true);
+refreshFD();
+setInterval(refreshFD, 5 * 60000);
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('../sw.js').catch(() => {});
 </script>
 </body>

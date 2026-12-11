@@ -4,6 +4,14 @@ Newest at the top. Keep each entry to a few lines.
 
 ## Hand-off (read this first)
 
+### 11/12: Family Hub stage 1: calendar from Apple Calendar via family-hub-data (branch family-hub-v2, NOT PUSHED)
+- Jaimi: build the Family Hub on the existing board page; Apple Calendar is the source; private repo jaimk8365/family-hub-data (made 8/12, secret FAMILY_CALENDAR_LINKS added by Jaimi).
+- family-hub-data (separate repo): hourly 6am–10pm job reads the links, Busy-only unless a calendar is in config/sharing.json showNames, writes calendar.json + status.json to a history-free live branch. 9 tests.
+- board/family-data.mjs (new): reads calendar.json with the iPad's own fine-grained key (family-hub-data only, Contents read-only); 401/403/404 wipe the calendar; offline copy dropped after 48h; grown-up code (6+ digits, PBKDF2 hash) opens settings. board/index.html: new setup (no more all-gists key), Apple Calendar add link. sw lifehub-v125.
+- Proof: 555 passed, the same 98 failing as before (private src/ files not in the clone). Headless Chrome: setup → calendar shows, private event shows Busy, code not stored plain, revoked key wipes the calendar.
+- Next: Jaimi links GitHub to Claude and OKs the push; then shopping/meals/notes move off the Gist, new design, routines, inbox, behaviour screens.
+- Baton: free (last: Claude, 11/12/2026).
+
 ### 23/11 9:40pm: Fixed accounts drop off: "stop asking", start an account from its bank file (PUSHED 23/11)
 - Jaimi: still not working, accounts she fixed still show; "try another way".
 - Why they stayed: (1) lines she meant to leave came back every check (only "Not sure, ask me next time" existed); (2) accounts whose payments all match still had a balance difference from before the file starts, so they never matched the bank.
