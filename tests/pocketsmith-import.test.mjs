@@ -128,3 +128,31 @@ test('a bank feed update keeps an account, date or amount you changed yourself',
  const plain = planTransactions([{ ...existing[0], acctOverride: false, dateOverride: false }], snap, { '1': 'everyday' }, '2026-11-20');
  assert.equal(plain.updates[0].acct, 'everyday', 'without your change the feed still decides');
 });
+
+test('accurate feed: links to the copy you added (a few days apart), never to one you removed; a pending line the bank posted under a new id replaces it; a dropped pending line goes', () => {
+  const imp = require('../finance/pocketsmith-import.js');
+  const src = (id, date, amount, payee, extra = {}) => ({ id, transactionAccountId: 9, date, amount, payee, currencyCode: 'AUD', ...extra });
+  // added from a bank CSV on the processing day (7 Aug); the feed has it on the day paid (3 Aug)
+  let p = imp.planTransactions([{ id: 'csv1', acct: 'e', date: '2026-08-07', amount: -152.96, note: 'V3928 03/08 PAYPAL *SUPERSPARES 0287119711', src: 'csv-check' }], [src(1, '2026-08-03', -152.96, 'PayPal *SuperSpares')], { 9: 'e' }, '2026-11-25');
+  assert.deepEqual([p.links.map(l => l.existingId), p.additions.length], [['csv1'], 0], 'linked, not a second copy');
+  // a typed copy you removed as a double-up is never linked: the bank line comes in
+  p = imp.planTransactions([{ id: 'gone', acct: 'e', date: '2026-08-03', amount: -152.96, note: 'SuperSpares car parts', deleted: true }], [src(1, '2026-08-03', -152.96, 'PayPal *SuperSpares')], { 9: 'e' }, '2026-11-25');
+  assert.deepEqual([p.links.length, p.additions.length], [0, 1]);
+  // pending (old id, old amount) → posted (new id, final amount)
+  const existing = [
+    { id: 'ps_5', acct: 'e', date: '2026-10-30', amount: -349.14, note: 'Coles Online Hawthorn', pocketsmithId: '5', sourceStatus: 'pending', cat: 'groceries', categoryOverride: true },
+    { id: 'ps_6', acct: 'e', date: '2026-10-31', amount: -12, note: 'Cafe', pocketsmithId: '6', sourceStatus: 'pending' },
+    { id: 'ps_7', acct: 'e', date: '2026-10-29', amount: -80, note: 'Posted shop', pocketsmithId: '7', sourceStatus: 'posted' },
+  ];
+  const snap = [src(8, '2026-10-30', -350.85, 'Coles Online Hawthorn E'), src(9, '2026-10-01', -5, 'Older')];
+  p = imp.planTransactions(existing, snap, { 9: 'e' }, '2026-11-25', false, null, true);
+  assert.equal(p.additions.length, 1, 'only the genuinely new line is added');
+  const u = p.updates.find(x => x.existingId === 'ps_5');
+  assert.ok(u, 'the pending line becomes the posted one');
+  assert.deepEqual([u.amount, u.pocketsmithId, u.cat, u.categoryOverride], [-350.85, '8', 'groceries', true], 'final amount, new id, your category kept');
+  assert.deepEqual(p.dropped, ['ps_6'], 'a pending line the bank dropped is removed');
+  assert.ok(!p.dropped.includes('ps_7'), 'a posted line is never removed');
+  // not a full snapshot: nothing is replaced or removed
+  p = imp.planTransactions(existing, snap, { 9: 'e' }, '2026-11-25');
+  assert.deepEqual([p.additions.length, p.dropped.length], [2, 0]);
+});

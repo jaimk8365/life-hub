@@ -495,3 +495,45 @@ test('another way: "stop asking" hides a line for good, an account can start fro
   const c = read('finance/csv-check.js');
   for (const x of ["['ok','✔️ It\\'s correct · stop asking']", "['okrow','✔️ Leave it out · stop asking']", 'csvStartAcct:startAcct', "K_ACCT_START='fin_books_start_accts_v1'", 'Show them again', 'start:startFor(a.id),accepted:accFor(a.id)']) assert.ok(c.includes(x), x);
 });
+
+test('starting balance from the bank file is offered even while some payments still differ; side by side shows where the gap changes', () => {
+  const rows = [
+    { date: '2025-07-01', amount: -10, note: 'V1 01/07 SHOP A', balance: 740.4 },
+    { date: '2025-07-03', amount: -20, note: 'SHOP B', balance: 720.4 },
+    { date: '2025-07-09', amount: 5, note: 'REFUND', balance: 725.4 },
+  ];
+  const txns = [
+    { id: 'a', acct: 'bills', date: '2025-07-01', amount: -10, note: 'Shop A' },
+    { id: 'b', acct: 'bills', date: '2025-07-03', amount: -20, note: 'Shop B' },
+    { id: 'c', acct: 'bills', date: '2025-07-05', amount: -3, note: 'Typed' },
+  ];
+  const r = Csv.run({ rows, txns, acct: 'bills', from: '2025-07-01', to: '2025-07-31', openBal: 346.73, start: '2025-07-01' });
+  assert.equal(r.onlyApp.length + r.onlyBank.length, 2, 'two payments still differ');
+  assert.deepEqual(r.openFix, { was: 346.73, to: 750.4, date: '2025-06-30' }, 'the bank\'s own starting figure, offered anyway');
+  const v = Csv.sideBySide(r, { txns, openBal: 750.4, rows });
+  assert.deepEqual(v.steps.map(s => [s.date, s.change, s.rows.map(x => x.kind).sort().join('+')]), [['2025-07-09', 8, 'app+bank']], 'with the right start, only the one week with a missing and an extra line shows');
+  const c = read('finance/csv-check.js');
+  for (const x of ['function openCard(r)', 'csvSetOpenAll:setOpenAll', "csvSideBySide:sbsOpen", "Use the bank\\'s starting balances", 'date:ed.date||x.paid||x.date']) assert.ok(c.includes(x), x);
+});
+
+test('a newer bank file replaces the older one for every day it covers; "in the wrong account" needs the same payment, not just the same amount', () => {
+  const old = { name: 'a.csv', rows: [{ date: '2026-11-21', amount: -100, note: 'POS 21/11 BLOOM HAIR STUDIO', balance: 637.31 }, { date: '2026-11-10', amount: -5, note: 'X', balance: 737.31 }], min: '2026-11-10', max: '2026-11-21' };
+  const fresh = { rows: [{ date: '2026-11-23', amount: -100, note: 'EFTPOS 21/11 13:43BLOOM HAIR STUDIO', balance: 686.8 }, { date: '2026-11-10', amount: -5, note: 'X', balance: 786.8 }], min: '2026-11-10', max: '2026-11-25' };
+  const m = Csv.mergeFile(old, fresh, 'b.csv', 't');
+  assert.deepEqual(m.rows.map(r => r.note), ['EFTPOS 21/11 13:43BLOOM HAIR STUDIO', 'X'], 'the old pending line is gone');
+  const rows = [{ date: '2026-11-23', amount: -100, note: 'EFTPOS 21/11 13:43BLOOM HAIR STUDIO', balance: 686.8 }, { date: '2026-11-06', amount: -29, note: 'V9299 04/11 MED*ALDIMOBILE 1300989000', balance: 786.8 }];
+  const txns = [
+    { id: 'xmas', acct: 'everyday', date: '2026-11-21', amount: -100, note: 'INTERNET TRANSFER Christmas' },
+    { id: 'kay', acct: 'everyday', date: '2026-11-06', amount: -29, note: 'V6163 ALL CYCLES AND KAYAKS' },
+    { id: 'aldi', acct: 'everyday', date: '2026-11-05', amount: -29, note: 'MED*ALDIMOBILE' },
+  ];
+  const r = Csv.run({ rows, txns, acct: 'bills', from: '2026-11-01', to: '2026-11-30' });
+  const ex = Csv.explain(r, txns);
+  assert.deepEqual(ex.other.map(x => x.txn.id), ['aldi'], 'only the Aldi Mobile line, not the Christmas transfer or the kayak shop');
+  assert.deepEqual(ex.add.map(x => x.r.note.slice(0, 12)), ['EFTPOS 21/11'], 'Bloom is missing from the app, not in Everyday');
+  // the same Everyday line, matched to Everyday's own bank file, is never "in the wrong account"
+  const ev = Csv.run({ rows: [{ date: '2026-11-05', amount: -29, note: 'V1 05/11 MED*ALDIMOBILE', balance: 1 }], txns, acct: 'everyday', from: '2026-11-01', to: '2026-11-30' });
+  const all = Csv.explainAll([{ acct: 'bills', res: r }, { acct: 'everyday', res: ev }], txns);
+  assert.equal(all[0].ex.other.length, 0);
+  assert.equal(all[0].ex.add.length, 2);
+});

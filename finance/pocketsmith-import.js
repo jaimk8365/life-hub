@@ -103,14 +103,27 @@
     return'other';
   }
 
+  const dayGap=(a,b)=>Math.abs(Math.round((Date.parse(a+'T12:00:00Z')-Date.parse(b+'T12:00:00Z'))/864e5));
+  const COMMON=new Set(['debit','credit','eftpos','visa','online','payment','paypal','transfer','linked','trns','miscellaneous','gympie','brisbane','qld','australia','pty','ltd','from','card','purchase','direct','internet','banking','pocketsmith','transaction']);
+  const words=n=>new Set(norm(n).split(' ').filter(w=>w.length>=4&&!/\d/.test(w)&&!COMMON.has(w)));
+  const sameShop=(a,b)=>{const A=words(a);for(const w of words(b))if(A.has(w))return true;return false;};
+  /* The same payment already in Finance (typed, from a statement or added from a bank CSV), so the feed links to it
+     instead of adding a second copy. Same account and amount; the bank's day can differ from the day typed or the day the
+     CSV shows (processing day), so up to 5 days apart counts, as long as the description shares a word.
+     A line you removed is never used: the feed's own copy comes in instead. Closest day wins. */
   function existingMatch(existing=[],row){
-    const same=existing.filter(t=>String(t.acct)===String(row.acct)&&String(t.date)===String(row.date)&&cents(t.amount)===cents(row.amount));
     const p=norm(row.note);
-    const matches=same.filter(t=>{const n=norm(t.note);return p&&n&&(p===n||Math.min(p.length,n.length)>=6&&(p.startsWith(n+' ')||n.startsWith(p+' ')));});
-    return matches.length===1?matches[0]:null;
+    const cands=existing.filter(t=>t&&!t.deleted&&String(t.acct)===String(row.acct)&&cents(t.amount)===cents(row.amount)&&validDate(t.date)).map(t=>{
+      const g=dayGap(t.date,row.date),n=norm(t.note),exact=p&&n&&(p===n||Math.min(p.length,n.length)>=6&&(p.startsWith(n+' ')||n.startsWith(p+' ')));
+      const shop=exact||sameShop(t.note,row.note);
+      return {t,g,score:g,ok:shop&&g<=5};   // never an unrelated shop, even on the same day
+    }).filter(x=>x.ok).sort((a,b)=>a.score-b.score);
+    if(!cands.length)return null;
+    if(cands[1]&&cands[1].score===cands[0].score&&cands[0].g>0)return null;   // two equally good, a few days out: leave it for the check
+    return cands[0].t;
   }
 
-  function planTransactions(existing=[],snapshotTransactions=[],accountMap={},asAt=null,largeStore=false,booksStart=null){
+  function planTransactions(existing=[],snapshotTransactions=[],accountMap={},asAt=null,largeStore=false,booksStart=null,full=false){
     // Keep every existing row, including manual edits and older linked records.
     // Only previously unseen source history is subject to the import window.
     // the books start: one date for everything, and/or a later date for an account started from its bank file
@@ -122,7 +135,7 @@
       if(t?.pocketsmithId!=null)byExternal.set(String(t.pocketsmithId),t);
       if(String(t?.importKey||'').startsWith('pocketsmith:'))byExternal.set(String(t.importKey).slice(12),t);
     }
-    const additions=[],updates=[],links=[],skipped=[],outsideWindow=[],unmapped=[],used=new Set(),seenExternal=new Set();
+    const additions=[],updates=[],links=[],skipped=[],outsideWindow=[],unmapped=[],used=new Set(),seenExternal=new Set(),replaced=[],dropped=[];
     for(const src of snapshotTransactions){
       const psId=String(src?.id??'');
       const acct=accountMap[String(src?.transactionAccountId??'')];
@@ -147,9 +160,30 @@
       else if(cutoff&&row.date<cutoff||startOf(acct)&&row.date<startOf(acct))outsideWindow.push(psId); // before the books start: never brought back
       else additions.push(row);
     }
+    // A full snapshot says which bank lines still exist. A pending line the bank has since posted under a new id is
+    // the same payment: the new line replaces it (same account, a few days apart, same shop, about the same amount).
+    // A pending line the bank simply dropped is removed. Posted lines that disappear are only flagged, never removed.
+    if(full){
+      const acctFirst={};
+      for(const src of snapshotTransactions){const a=accountMap[String(src?.transactionAccountId??'')];if(a&&validDate(src?.date)){const d=String(src.date).slice(0,10);if(!acctFirst[a]||d<acctFirst[a])acctFirst[a]=d;}}
+      const gone=existing.filter(t=>t&&!t.deleted&&t.pocketsmithId!=null&&!seenExternal.has(String(t.pocketsmithId))&&validDate(t.date)&&acctFirst[t.acct]&&t.date>=acctFirst[t.acct]);
+      const takenGone=new Set();
+      for(let i=additions.length-1;i>=0;i--){
+        const row=additions[i];
+        const best=gone.filter(t=>!takenGone.has(t)&&String(t.acct)===String(row.acct)&&Math.sign(+t.amount)===Math.sign(+row.amount)&&dayGap(t.date,row.date)<=7
+          &&(cents(t.amount)===cents(row.amount)||sameShop(t.note,row.note)&&Math.abs(cents(t.amount)-cents(row.amount))<=Math.max(100,Math.abs(cents(row.amount))*0.2)))
+          .sort((a,b)=>(/pending/i.test(b.sourceStatus||'')?1:0)-(/pending/i.test(a.sourceStatus||'')?1:0)||dayGap(a.date,row.date)-dayGap(b.date,row.date))[0];
+        if(!best)continue;
+        takenGone.add(best);additions.splice(i,1);
+        const own=k=>best[k+'Override']===true,overridden=best.categoryOverride===true||(best.sourceCat&&best.cat!==best.sourceCat);
+        updates.push({existingId:best.id,...row,id:best.id,acct:own('acct')?best.acct:row.acct,date:own('date')?best.date:row.date,amount:own('amount')?best.amount:row.amount,cat:overridden?best.cat:row.cat,categoryOverride:overridden,note:best.noteOverride?best.note:row.note,noteOverride:!!best.noteOverride,sourceMissing:false,replacedPending:best.pocketsmithId});
+        replaced.push(best.id);
+      }
+      gone.filter(t=>!takenGone.has(t)&&/pending/i.test(t.sourceStatus||'')).forEach(t=>dropped.push(t.id));
+    }
     const bankRows=existing.filter(t=>t.pocketsmithId!=null||String(t.importKey||'').startsWith('pocketsmith:')).length;
     if(!largeStore&&additions.length&&bankRows+additions.length>MAX_BANK_ROWS)throw new Error('Bank history has reached its safe storage limit. Existing records were kept; no new import was saved. Download a recovery backup before expanding history.');
-    return {additions,updates,links,skipped,outsideWindow,unmapped};
+    return {additions,updates,links,skipped,outsideWindow,unmapped,replaced,dropped};
   }
 
   let lastMapping=null;
@@ -194,7 +228,8 @@
       balances:(snapshot.accounts||[]).filter(a=>mapping.map[String(a.id)]&&a.currentBalance!=null&&a.currentBalance!==''&&Number.isFinite(Number(a.currentBalance))).map(a=>({financeId:mapping.map[String(a.id)],pocketsmithId:String(a.id),balance:round2(a.currentBalance),asAt:a.currentBalanceDate||null})),
       additions:plan.additions,
       updates:plan.updates,
-      links:plan.links
+      links:plan.links,
+      dropped:plan.dropped||[]
     };
     try{
       return await w.eval(`(async()=>{
@@ -214,6 +249,7 @@
           const {existingId,...record}=next;Object.assign(row,record);
           updated++;
         }
+        for(const id of payload.dropped||[]){const row=TXNS.find(t=>String(t.id)===String(id));if(row&&!row.deleted){row.deleted=true;row.deletedAt=payload.generatedAt;row.deletedReason='Pending payment the bank dropped';updated++;}}
         const known=new Set(TXNS.map(t=>t.importKey).filter(Boolean));
         for(const row of payload.additions){
           if(known.has(row.importKey))continue;
@@ -269,7 +305,7 @@
       if(!mapping.mappings.length)return setState('attention','PocketSmith downloaded data, but none of its accounts matched your Finance accounts.',{mapping});
       const invalid=snapshot.accounts.filter(a=>mapping.map[String(a.id)]).map(a=>{const problems=[];if(a.currentBalance==null||a.currentBalance===''||!Number.isFinite(Number(a.currentBalance)))problems.push('missing valid balance');if(!validDate(a.currentBalanceDate))problems.push('missing valid balance date');if(a.currencyCode&&String(a.currencyCode).trim().toUpperCase()!=='AUD')problems.push('unsupported currency');return problems.length?String(a.title||a.name||'Bank account')+': '+problems.join(', '):null;}).filter(Boolean);
       if(invalid.length)throw new Error('Bank feed needs attention — '+invalid.join('; ')+'. Nothing was imported.');
-      const plan=planTransactions(model.transactions,snapshot.transactions,mapping.map,snapshot.generatedAt,!!financeFrame()?.contentWindow?.FinanceStore,model.booksStart);
+      const plan=planTransactions(model.transactions,snapshot.transactions,mapping.map,snapshot.generatedAt,!!financeFrame()?.contentWindow?.FinanceStore,model.booksStart,snapshot.full===true&&snapshot.complete===true&&!snapshot.historyStart);
       if(plan.skipped.length)return setState('attention','Some bank transactions look invalid, so nothing was imported. Open Bank feed to review them.',{mapping});
       const applied=await applyOps(snapshot,mapping,plan);
       if(!applied||!applied.ok)throw new Error('Finance runtime did not accept the PocketSmith update.');

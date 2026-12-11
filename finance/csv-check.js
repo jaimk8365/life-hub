@@ -26,6 +26,8 @@
  const COMMON=new Set(['debit','credit','eftpos','visa','online','payment','paypal','transfer','linked','trns','miscellaneous','gympie','brisbane','qld','australia','pty','ltd','from','kyte','card','purchase','direct','internet','banking']);
  const words=n=>new Set(String(n||'').toLowerCase().split(/[^a-z]+/).filter(w=>w.length>=4&&!COMMON.has(w)));
  const sameShop=(a,b)=>{const A=words(a);for(const w of words(b))if(A.has(w))return true;return false;};
+ // the same payment by description; an app line with no description at all cannot be told apart, so it may still be
+ const samePay=(appNote,bankNote)=>!words(appNote).size||sameShop(appNote,bankNote);
  /* The bank's balance at the end of `day`: of that day's rows, the last one is the one no other row follows on from. */
  function closingOn(rows,day){
   const withBal=rows.filter(r=>r.balance!=null&&Number.isFinite(+r.balance)&&r.date<=day);if(!withBal.length)return null;
@@ -89,14 +91,19 @@
   // the file reaches back past the first real payment in the app, so every payment the account has ever had was checked:
   // whatever is left can only be the account's opening balance, and the bank's own balance column says what it should be
   const real=txns.filter(t=>live(t)&&!isFresh(t)).map(t=>t.date).sort(),first=real[0]||null;
-  const wholeHistory=!!span.length&&(from===span[0]||!!start&&from===start&&span[0]<=start)&&!real.some(d=>d<from);
+  // a card payment made the day before the file's first line still counts as inside the file (it was processed in it)
+  const wholeHistory=!!span.length&&(from===span[0]||!!start&&from===start&&span[0]<=start)&&!real.some(d=>d<appFrom);
   const rest=close?r2(realDiff-accDiff):null;   // what is left once the lines you said are right are taken out
-  const openFix=close&&allMatch&&wholeHistory&&cents(rest)?{was:r2(+openBal||0),to:r2((+openBal||0)+rest),date:addDays(from,-1)}:null;
+  // The opening balance is the bank's own balance just before the file's first line, when the file reaches back to the
+  // account's first payment. That is true whether or not every later payment matches yet: those are found one by one.
+  const bankOpen=openingOf(rows.filter(r=>r.date>=from));
+  const openFix=wholeHistory&&bankOpen&&cents(bankOpen.balance)!==cents(+openBal||0)?{was:r2(+openBal||0),to:r2(bankOpen.balance),date:addDays(from,-1)}
+   :close&&allMatch&&wholeHistory&&cents(rest)&&!bankOpen?{was:r2(+openBal||0),to:r2((+openBal||0)+rest),date:addDays(from,-1)}:null;
   const ok=allMatch&&!fresh.length&&(!close||cents(close.balance)===cents(appClose));
   return {acct,from,to,asked,clipped,bankCount:bank.length,appCount:app.length,matched,onlyBank,onlyApp,
    missingTotal:sum(onlyBank,r=>+r.amount),extraTotal:sum(onlyApp,t=>+t.amount),bankIn,bankOut,appIn,appOut,
    bankClose:close,appClose,closeDiff:close?r2(close.balance-appClose):null,
-   fresh,freshTotal,realClose,realDiff,first,wholeHistory,openFix,prevDay:addDays(from,-1),bankOpen:openingOf(rows.filter(r=>r.date>=from)),accepted:accApp.length+accBank.length,accDiff,ok};
+   fresh,freshTotal,realClose,realDiff,first,wholeHistory,openFix,prevDay:addDays(from,-1),bankOpen,accepted:accApp.length+accBank.length,accDiff,ok};
  }
  /* Where to look: the dates most likely to hold what makes an account not match the bank, each with its reason.
     - a statement or CSV check that matched means everything up to that day is right, so looking starts after it
@@ -155,7 +162,8 @@
   // the same line typed in twice, and neither is in the bank: the second one is a copy
   const seen=new Map();app.filter(a=>a.kind==='none').forEach(a=>{const k=a.t.date+'|'+cents(a.t.amount)+'|'+String(a.t.note||'').trim().toLowerCase();if(seen.has(k)){a.kind='double';a.twin=seen.get(k);a.copy=true;}else seen.set(k,a.t);});
   const live=t=>t&&!t.deleted&&t.acct!==res.acct&&Number.isFinite(+t.amount)&&/^\d{4}-\d{2}-\d{2}$/.test(t.date||'');
-  bank.filter(b=>b.kind==='add').forEach(b=>{const o=txns.find(t=>live(t)&&cents(t.amount)===cents(b.r.amount)&&dgap(t,b.r)<=3);if(o){b.kind='other';b.txn=o;}});
+  // only the same payment, not just the same amount: the description must share a word, and each app line is used once
+  const taken=new Set();bank.filter(b=>b.kind==='add').forEach(b=>{const o=txns.find(t=>live(t)&&!taken.has(t)&&cents(t.amount)===cents(b.r.amount)&&dgap(t,b.r)<=3&&samePay(t.note,b.r.note));if(o){taken.add(o);b.kind='other';b.txn=o;}});
   const of=(list,k)=>list.filter(x=>x.kind===k);
   return {app,bank,transfer:of(app,'transfer'),double:of(app,'double'),none:of(app,'none'),date:of(app,'date'),amount:of(app,'amount'),add:of(bank,'add'),other:of(bank,'other'),zero:of(bank,'zero')};
  }
@@ -170,11 +178,13 @@
   const by=new Map(out.map(o=>[o.acct,o]));
   // 1) a payment sitting in the wrong account, seen from both sides
   out.forEach(A=>A.ex.none.forEach(a=>{if(a.kind!=='none')return;
-   for(const B of out){if(B===A)continue;const b=B.ex.add.find(b=>b.kind==='add'&&cents(b.r.amount)===cents(a.t.amount)&&dgap(a.t,b.r)<=3);
+   for(const B of out){if(B===A)continue;const b=B.ex.add.find(b=>b.kind==='add'&&cents(b.r.amount)===cents(a.t.amount)&&dgap(a.t,b.r)<=3&&samePay(a.t.note,b.r.note));
     if(b){a.kind='elsewhere';a.toAcct=B.acct;a.row=b.r;b.kind='covered';b.txn=a.t;break;}}
   }));
+  // a line the other account's own bank file has is in the right account: it is not "in the wrong account" here
+  out.forEach(A=>A.ex.bank.forEach(b=>{if(b.kind!=='other')return;const C=by.get(b.txn.acct);if(C&&C.res.matched.some(m=>m.txn===b.txn))b.kind='add';}));
   // a "wrong account" row found from the other side hides its twin in that account's "not in the bank" list
-  out.forEach(A=>A.ex.other.forEach(o=>{const C=by.get(o.txn.acct);if(!C)return;C.ex.none.forEach(n=>{if(n.t===o.txn&&n.kind==='none')n.kind='covered';});}));
+  out.forEach(A=>A.ex.other.filter(o=>o.kind==='other').forEach(o=>{const C=by.get(o.txn.acct);if(!C)return;C.ex.none.forEach(n=>{if(n.t===o.txn&&n.kind==='none')n.kind='covered';});}));
   // 2) an extra copy: another account already has it, matched to its own bank file
   out.forEach(A=>A.ex.none.forEach(a=>{if(a.kind!=='none')return;
    for(const B of out){if(B===A)continue;const m=B.res.matched.find(m=>cents(m.txn.amount)===cents(a.t.amount)&&gap(m.txn.date,a.t.date)<=3);
@@ -216,13 +226,45 @@
   const touches=gap(parsed.min,saved.max)<=3||gap(saved.min,parsed.max)<=3||(parsed.min<=saved.max&&parsed.max>=saved.min);
   if(!touches)return fresh;
   const seen=new Set(),rows=[];
-  // where both files cover a day, the newer file wins for that day (a bank can re-word a pending line)
-  const newDays=new Set(parsed.rows.map(r=>r.date));
-  saved.rows.filter(r=>!newDays.has(r.date)).concat(parsed.rows).forEach(r=>{const k=key(r);if(seen.has(k)&&!newDays.has(r.date))return;seen.add(k);rows.push(r);});
+  // the newer file is the bank's word for every day it covers: a pending line that later posted under a new wording
+  // (POS 21/11 BLOOM → EFTPOS 21/11 BLOOM two days later) must not stay behind from the older file
+  const inNew=r=>r.date>=parsed.min&&r.date<=parsed.max;
+  saved.rows.filter(r=>!inNew(r)).concat(parsed.rows).forEach(r=>{const k=key(r);if(seen.has(k)&&!inNew(r))return;seen.add(k);rows.push(r);});
   rows.sort((a,b)=>a.date<b.date?1:a.date>b.date?-1:0);
   return {name:saved.name===name?name:name+' + earlier',rows,min:rows[rows.length-1].date,max:rows[0].date,accountNumber:fresh.accountNumber||saved.accountNumber||'',at:at||null};
  }
- return {run,openingOf,rowKey,closingOn,whereToLook,explain,isTransfer,explainAll,matchAccount,mergeFile,paidOn};
+ /* Side by side: the bank and the app day by day. Every bank line next to its app twin, what only one side has, and
+    each day's end balance on both sides. "steps" are the days where the difference between them changes: that is
+    exactly where to look. res = run(...). */
+ function sideBySide(res,o){
+  o=o||{};const txns=o.txns||[],openBal=+o.openBal||0,acct=res.acct,rows=o.rows||[];
+  const live=t=>t&&!t.deleted&&t.acct===acct&&Number.isFinite(+t.amount)&&/^\d{4}-\d{2}-\d{2}$/.test(t.date||'');
+  const list=[];
+  res.matched.forEach(m=>list.push({date:m.row.date,bank:m.row,app:m.txn,kind:'match',days:m.days}));
+  res.onlyBank.filter(r=>cents(r.amount)).forEach(r=>list.push({date:r.date,bank:r,app:null,kind:'bank'}));
+  res.onlyApp.forEach(t=>list.push({date:t.date,bank:null,app:t,kind:'app'}));
+  list.sort((a,b)=>b.date.localeCompare(a.date)||(a.kind==='match'?1:0)-(b.kind==='match'?1:0));
+  // balances: the bank's end-of-day balance against the app's, counting a matched payment on the bank's day
+  const all=txns.filter(live).sort((a,b)=>a.date.localeCompare(b.date));
+  const days=[...new Set(rows.filter(r=>r.date>=res.from&&r.date<=res.to&&r.balance!=null&&Number.isFinite(+r.balance)).map(r=>r.date))].sort();
+  const out=[];let i=0,run=openBal;
+  for(const d of days){
+   while(i<all.length&&all[i].date<=d){run+=+all[i].amount;i++;}
+   let app=run;res.matched.forEach(m=>{if(m.row.date<=d&&m.txn.date>d)app+=+m.txn.amount;else if(m.row.date>d&&m.txn.date<=d)app-=+m.txn.amount;});
+   const bank=closingOn(rows,d);if(!bank)continue;
+   out.push({date:d,bank:r2(bank.balance),app:r2(app),diff:r2(bank.balance-app),unsure:!!bank.unsure});
+  }
+  // the lines that explain a step are the ones between the bank day before it and the step's day
+  const steps=[];let prev=null,prevDay=null;
+  for(const d of out){
+   if(prev===null){if(cents(d.diff))steps.push({date:d.date,from:null,change:d.diff,diff:d.diff,first:true});}
+   else if(cents(d.diff)!==cents(prev))steps.push({date:d.date,from:prevDay,change:r2(d.diff-prev),diff:d.diff});
+   prev=d.diff;prevDay=d.date;
+  }
+  steps.forEach(st=>{st.rows=list.filter(x=>x.kind!=='match'&&x.date<=st.date&&(st.from==null||x.date>st.from));});
+  return{rows:list,days:out,steps,diff:out.length?out[out.length-1].diff:null};
+ }
+ return {run,sideBySide,openingOf,rowKey,closingOn,whereToLook,explain,isTransfer,explainAll,matchAccount,mergeFile,paidOn};
 });
 
 /* ---------------- Screen (Finance page only) ---------------- */
@@ -285,7 +327,8 @@
    h+=r.ok?'<div class="tr-card tr-good"><div class="tr-h">✅ '+e(acct.name)+' matches the bank</div><p>'+r.matched.length+' payments from '+e(day(r.from))+' to '+e(day(r.to))+' are in both.'+(r.bankClose?' Closing balance '+money(r.bankClose.balance)+' in both.':'')+'</p></div>'
     :'<div class="tr-card tr-bad"><div class="tr-h">'+(r.onlyBank.some(x=>Math.round(+x.amount*100))||r.onlyApp.length?'⚠️ Not matching yet · see What to do below':!r.closeDiff&&(r.fresh||[]).length?'⚠️ It only matches because of a balancing line':'⚠️ The payments match, the balance does not')+'</div><p>'+r.matched.length+' of '+r.bankCount+' bank payments matched, '+e(day(r.from))+' – '+e(day(r.to))+'.</p>'
      +(r.bankClose?'<p>Bank balance on '+e(day(r.bankClose.date))+': <b>'+money(r.bankClose.balance)+'</b> · App: <b>'+money(r.appClose)+'</b>'+(r.closeDiff?' · off by '+money(Math.abs(r.closeDiff)):'')+(r.bankClose.unsure?' (several payments that day; check the order)':'')+'</p>':'<p class="fx-small">This CSV has no balance column, so only the payments are compared.</p>')
-     +'</div>'+gapHtml(r);
+     +'</div>'+openCard(r)+gapHtml(r);
+   h+='<button type="button" class="btn ghost" style="margin:10px 0 0" onclick="csvSideBySide(\''+e(r.acct)+'\')">↔️ Side by side: bank and app, day by day</button>';
    if(r.clipped)h+='<p class="fx-small" style="margin:10px 0">📅 Your CSV covers <b>'+e(day(r.from))+' to '+e(day(r.to))+'</b>, so only those dates were checked. Payments outside them are not counted as missing.</p>';
    h+='<p class="fx-small" style="margin:10px 0">💰 Money in: bank '+money(r.bankIn)+' · app '+money(r.appIn)+'<br>🛒 Money out: bank '+money(-r.bankOut)+' · app '+money(-r.appOut)+'</p>';
    h+=groupsHtml(r);
@@ -442,13 +485,20 @@
   toastMsg(a.name+' now starts on '+day(d0)+' ✓');st.applied=a.name+' starts from its bank file';
   if(st.mode==='multi'){mt.applied=st.applied;multiRun();try{render();}catch(_){}multiPaint();}else{compute();try{render();}catch(_){}paint();}
  }
+ /* The opening balance: the bank's own figure for the day before the file starts. Shown at the top of the account,
+    whatever else is left, because nothing after it can line up until the starting point is the bank's. */
+ function openCard(r){
+  if(!r||!r.openFix)return '';
+  const name=e((acctById(r.acct)||{name:r.acct}).name),diff=r.openFix.to-r.openFix.was;
+  return '<div class="cc-gap" style="border-color:#2F6FA3;background:#EEF5FB"><b>📒 Starting balance</b><p>On '+e(day(r.openFix.date))+' the app starts '+name+' at <b>'+money(r.openFix.was)+'</b>. Your bank file says it was <b>'+money(r.openFix.to)+'</b>. That '+money(Math.abs(diff))+' is why the balance is off, not your payments.</p>'
+   +'<button class="btn dark" onclick="csvSetOpen(\''+e(r.acct)+'\','+r.openFix.to+',\''+e(r.openFix.date)+'\')">📒 Use the bank\'s '+money(r.openFix.to)+'</button><p class="fx-small">This is the account\'s starting balance, not a payment. No payments change. The old figure is kept so it can be put back.</p></div>';
+ }
  function gapHtml(r){
   const allMatch=!r.onlyApp.length&&!r.onlyBank.some(x=>Math.round(+x.amount*100));
   if(!allMatch||!r.bankClose||!Math.round((+r.realDiff||0)*100))return '';
   if(r.accDiff&&Math.round(r.realDiff*100)===Math.round(r.accDiff*100))return '<div class="cc-gap"><b>✔️ The difference is the lines you said are right</b><p>The app is off by <b>'+money(Math.abs(r.realDiff))+'</b>, which is exactly the '+r.accepted+' line'+(r.accepted===1?'':'s')+' you told me to stop asking about. The bank file doesn\'t have '+(r.accepted===1?'it':'them')+', so the balance can\'t match while '+(r.accepted===1?'it stays':'they stay')+'.</p><p>If '+(r.accepted===1?'it':'they')+' came out of another account, move '+(r.accepted===1?'it':'them')+' there. If not, remove '+(r.accepted===1?'it':'them')+'.</p><button class="btn ghost" onclick="csvAccReset(\''+e(r.acct)+'\')">Show '+(r.accepted===1?'it':'them')+' again</button></div>';
   const name=e((acctById(r.acct)||{name:r.acct}).name),poss=name+(/s$/i.test(name)?'\'':'\'s'),off=money(Math.abs(r.realDiff)),fr=Math.round((+r.realDiff||0)*100)!==Math.round((+r.closeDiff||0)*100)?' once the balancing lines are removed':'';
-  if(r.openFix)return '<div class="cc-gap"><b>📒 Only the opening balance is left</b><p>Your file goes back to '+e(day(r.from))+', as far as the first payment '+name+' has in the app, and every payment matches. So the app is off by '+off+fr+' only because '+poss+' opening balance is '+money(r.openFix.was)+'. The bank\'s balances say it was <b>'+money(r.openFix.to)+'</b> at the end of '+e(day(r.openFix.date))+'.</p>'
-   +'<button class="btn dark" onclick="csvSetOpen(\''+e(r.acct)+'\','+r.openFix.to+',\''+e(r.openFix.date)+'\')">📒 Set the opening balance to '+money(r.openFix.to)+'</button><p class="fx-small">This is the account\'s starting balance, not a payment. You can change it back in the account.</p></div>';
+  if(r.openFix)return '';   // the opening balance card at the top of the account says it
   const back=r.first&&r.first<r.from?r.first:null;
   return '<div class="cc-gap"><b>🔎 Every payment from '+e(day(r.from))+' matches</b><p>The app is still off by <b>'+off+'</b>'+fr+'. That has to come from payments <b>before '+e(day(r.from))+'</b>, which this file can\'t see.</p>'
    +'<p>'+(back?'The first payment '+name+' has in the app is '+e(day(back))+'. Download a bank CSV from <b>'+e(day(back))+' to '+e(day(r.prevDay))+'</b> and add it with 📚 Check all my accounts. It joins the file you already have, and the check finds the exact payments.':'Pick an earlier From date, or add an older bank CSV, so the check can see those payments.')+'</p>'
@@ -510,7 +560,7 @@
   const fixT=(t,ed)=>{if(ed.cat!=null){t.cat=ed.cat;t.categoryOverride=true;}if(ed.date!=null){t.date=ed.date;t.dateOverride=true;}if(ed.amount!=null){t.amount=ed.amount;t.amountOverride=true;}if(ed.note!=null){t.note=ed.note;t.noteOverride=true;}if(Object.keys(ed).length){t.editedAt=now;t.editedVia='csv-check';}};
   p.forEach(({ref,v,ed})=>{
    const r=ref.res||st.result;
-   if(v==='add'){const x=ref.row;made.push({id:'csv_'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2,7),acct:r.acct,date:ed.date||x.date,amount:ed.amount!=null?ed.amount:+x.amount,note:ed.note||x.note||'From bank CSV',cat:ed.cat||ref.cat||(()=>{const sc=suggestCat(x,r.acct);return sc!=='other'?sc:+(ed.amount!=null?ed.amount:x.amount)>0?'income':'other';})(),categoryOverride:!!(ed.cat||ref.cat),src:'csv-check',needsReview:true});return;}
+   if(v==='add'){const x=ref.row;made.push({id:'csv_'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2,7),acct:r.acct,date:ed.date||x.paid||x.date,amount:ed.amount!=null?ed.amount:+x.amount,note:ed.note||x.note||'From bank CSV',cat:ed.cat||ref.cat||(()=>{const sc=suggestCat(x,r.acct);return sc!=='other'?sc:+(ed.amount!=null?ed.amount:x.amount)>0?'income':'other';})(),categoryOverride:!!(ed.cat||ref.cat),src:'csv-check',needsReview:true});return;}
    const t=ref.txn;if(!t)return;
    if(v==='del'){Object.assign(t,{deleted:true,deletedAt:now,deletedReason:ref.g==='fresh'?'Balancing line removed (not a real payment)':ref.g==='ghost'?'Move between accounts that neither bank file has':ref.g==='double'?'Double-up (bank CSV has it once)':ref.g==='dupelse'?'Extra copy (another account has it)':'Not in the bank CSV'});return;}
    if(v==='here'||v.startsWith('move:')){const to=v==='here'?r.acct:v.slice(5);t.movedFrom=t.acct;t.acct=to;t.acctOverride=true;t.movedAt=now;}
@@ -622,10 +672,15 @@
    if(!todo.length&&mt.back==='fix')h+='<button class="btn dark" style="display:block;width:100%;margin:8px 0" onclick="fixOpen()">✓ Nothing to fix here · Next step ›</button>';
    h+='<div class="cc-todo"><b>What to do · all accounts</b>'+(todo.length?todo.map(x=>'<div>'+x+'</div>').join(''):'<div>✅ Nothing to fix.</div>')+'<div class="fx-small" style="margin-top:6px">'+okN+' of '+mt.results.length+' accounts already match. The sure fixes are picked for you. Only <b>Needs you</b> needs a decision. Then tap <b>Done</b> under each account, one at a time.</div></div>';
    // accounts with something left come first; finished ones sit at the bottom, folded
+   const opens=mt.results.filter(o=>o.res.openFix);
+   if(opens.length)h+='<div class="cc-gap" style="border-color:#2F6FA3;background:#EEF5FB"><b>📒 Start every account from the bank\'s balance ('+opens.length+')</b><p>These accounts start from the wrong figure on '+e(day(opens[0].res.openFix.date))+'. That is the main reason they don\'t match. Your bank files say what each one really was:</p>'
+    +opens.map(o=>'<div class="cc-frow"><span>'+e((acctById(o.acct)||{name:o.acct}).name)+'<small>app '+money(o.res.openFix.was)+' → bank '+money(o.res.openFix.to)+'</small></span><b>'+money(o.res.openFix.to-o.res.openFix.was)+'</b></div>').join('')
+    +'<button class="btn dark" onclick="csvSetOpenAll()">📒 Use the bank\'s starting balances</button><p class="fx-small">Starting balances only: no payments change. The old figures are kept.</p></div>';
    mt.results.slice().sort((x,y)=>(x.res.ok?1:0)-(y.res.ok?1:0)).forEach(o=>{
     const a=acctById(o.acct)||{name:o.acct},r=o.res,k=kinds(o.ex),fixN=k.ghost+k.double+k.add+k.move+k.transfer+k.date+(r.fresh||[]).length;
     const status=r.ok?'✅ Matches the bank':(k.none?'❓ '+k.none+' need'+(k.none===1?'s':'')+' you · ':'⚠️ ')+(fixN?fixN+' ready to fix':'')+(!fixN&&!k.none&&r.realDiff?'Payments match, balance off by '+money(Math.abs(r.realDiff)):'');
     h+='<details class="cc-acct"'+(r.ok?'':' open')+'><summary>'+e((a.emoji||'🏦')+' '+a.name)+' · '+e(status)+'<small>'+r.matched.length+' of '+(r.bankCount-k.zero)+' bank payments match · '+e(shortD(r.from))+' – '+e(shortD(r.to))+(r.bankClose?' · bank '+money(r.bankClose.balance)+', app '+money(r.appClose):'')+'</small></summary>'
+     +'<button type="button" class="btn ghost" style="margin:4px 0 8px" onclick="csvSideBySide(\''+e(o.acct)+'\')">↔️ Side by side: bank and app, day by day</button>'+openCard(r)
      +(r.ok?'':(()=>{const n0=st.refs.length,g=groupsHtml(r,{multi:true,ex:o.ex});return g+(st.refs.length>n0?'<button type="button" class="btn dark cc-apply-acct" data-acct="'+e(o.acct)+'" onclick="csvCheckApply(\''+e(o.acct)+'\')" style="display:block;width:100%;padding:13px;margin:10px 0 6px">✅ Done with '+e(a.name)+'</button><p class="fx-small" style="margin:0 0 8px;text-align:center">Updates only '+e(a.name)+'. The other accounts wait for you.</p>':'');})())+'</details>';
    });
   }
@@ -636,7 +691,7 @@
    This is the account's starting figure, not a payment, and the old one is kept so it can be put back. */
 async function setOpen(id,val,date){
  const a=acctById(id);if(!a||!Number.isFinite(+val))return;
- if(!confirm('Set '+a.name+'\'s opening balance to '+money(+val)+' (end of '+day(date)+')?\n\nIt is '+money(+a.openBal||0)+' now. Every payment after that matches the bank, so this makes the app agree with the bank. No payments are added or changed.'))return;
+ if(!confirm('Set '+a.name+'\'s starting balance to '+money(+val)+' (end of '+day(date)+')?\n\nIt is '+money(+a.openBal||0)+' now. This is the bank\'s own figure from your bank file. No payments are added or changed.'))return;
  const was={openBal:a.openBal,openDate:a.openDate};
  a.openBalWas=+a.openBal||0;a.openBal=Math.round(+val*100)/100;a.openDate=date;a.openBalFrom='bank-csv';a.openBalSetAt=new Date().toISOString();
  try{await saveAtomic({[K_ACCTS]:ACCTS});}catch(err){Object.assign(a,was);delete a.openBalWas;delete a.openBalFrom;delete a.openBalSetAt;toastMsg('Could not save. Nothing changed.');return;}
@@ -644,6 +699,64 @@ async function setOpen(id,val,date){
  st.applied='Opening balance set to '+money(a.openBal);
  if(st.mode==='multi'){mt.applied=st.applied;multiRun();try{render();}catch(_){}multiPaint();}else{compute();try{render();}catch(_){}paint();}
 }
+/* ---------- ↔️ Side by side ---------- */
+let sbs={acct:null,all:false};
+function sbsResult(id){
+ if(st.mode==='multi'){const o=(mt.results||[]).find(x=>x.acct===id),f=mt.files[id];return o&&f?{res:o.res,rows:f.rows}:null;}
+ return st.result&&st.result.acct===id&&st.parsed?{res:st.result,rows:st.parsed.rows}:null;
+}
+function sbsOpen(id,all){
+ if(id)sbs.acct=id;if(all!=null)sbs.all=!!all;const x=sbsResult(sbs.acct),a=acctById(sbs.acct)||{name:sbs.acct};if(!x)return;
+ const v=FinCsvCheck.sideBySide(x.res,{txns:TXNS,openBal:+a.openBal||0,rows:x.rows});window._sbs=v;
+ const cell=(side,o)=>o?'<div class="sb-c sb-'+side+'"><small>'+e(day(o.date))+'</small><span>'+e(String(o.note||(side==='app'?'In the app':'Bank line')).slice(0,60))+'</span><b>'+money(+o.amount)+'</b></div>':'<div class="sb-c sb-none">'+(side==='bank'?'Not in the bank':'Not in the app')+'</div>';
+ const act=(r,i)=>r.kind==='app'?'<div class="sb-act"><button class="fh-link" onclick="csvSbsAct('+i+',\'del\')">🗑 Remove from the app</button> · <button class="fh-link" onclick="csvSbsAct('+i+',\'ok\')">✔️ It\'s right</button></div>':r.kind==='bank'?'<div class="sb-act"><button class="fh-link" onclick="csvSbsAct('+i+',\'add\')">➕ Add to the app</button> · <button class="fh-link" onclick="csvSbsAct('+i+',\'okrow\')">✔️ Leave it out</button></div>':'';
+ const rowHtml=(r,i)=>'<div class="sb-row sb-'+r.kind+'">'+cell('bank',r.bank)+cell('app',r.app)+'</div>'+act(r,i);
+ const dayMap=new Map(v.days.map(d=>[d.date,d]));
+ let h=CC_CSS+'<style>.sb-row{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:4px 0}.sb-c{border-radius:10px;padding:7px 9px;background:#fff;color:#15384D;font-size:.9em;display:flex;flex-direction:column;gap:2px;min-width:0}.sb-c span{overflow-wrap:anywhere}.sb-c small{opacity:.7}.sb-match .sb-c{background:#E9F5EE}.sb-bank .sb-bank,.sb-app .sb-app{background:#FFF1E0;border:2px solid #E8A24A}.sb-none{background:repeating-linear-gradient(45deg,#F6EFE2,#F6EFE2 6px,#FBF7EE 6px,#FBF7EE 12px);color:#8A6D3B;align-items:center;justify-content:center;font-weight:700}.sb-head{display:grid;grid-template-columns:1fr 1fr;gap:6px;font-weight:800;position:sticky;top:0;background:var(--paper,#FFF8E8);padding:6px 0;z-index:2}.sb-day{display:flex;justify-content:space-between;gap:8px;margin:12px 0 2px;font-weight:800;font-size:.9em}.sb-day .bad{color:#B3261E}.sb-act{margin:0 0 6px;text-align:right;font-size:.88em}.sb-step{background:#fff;color:#15384D;border-radius:12px;padding:10px 12px;margin:6px 0;border-left:5px solid #E8A24A}</style>'
+  +'<button class="close" onclick="closeSheet()">✕</button><button class="fx-back" onclick="'+(st.mode==='multi'?'multiPaint()':'paint()')+'">‹ Back to the check</button><h2>↔️ '+e(a.name)+': bank and app</h2>'
+  +'<p class="fx-small">'+e(day(x.res.from))+' to '+e(day(x.res.to))+'. Green: in both. Orange: only on one side.</p>';
+ // where the difference comes from
+ if(!v.steps.length)h+=v.days.length?'<div class="fh-meaning fh-t-good"><p class="fh-mean-main">✅ The bank and the app agree every day.</p></div>':'';
+ else h+='<div class="cc-g"><h3>📍 Where the difference comes from</h3><p class="fx-small">Each line is a day the gap between the bank and the app changed. Fix these and they match.</p>'
+  +v.steps.map(stp=>'<div class="sb-step"><b>'+(stp.first?'From the start of your file':e(day(stp.date)))+' · '+(stp.change>0?'bank is '+money(stp.change)+' higher':'app is '+money(-stp.change)+' higher')+'</b>'
+   +(stp.rows.length?'<div class="fx-small">'+stp.rows.map(r=>(r.kind==='bank'?'➕ Only the bank: ':'🗑 Only the app: ')+e(String((r.bank||r.app).note||'').slice(0,40))+' '+money(+(r.bank||r.app).amount)+' ('+e(day(r.date))+')').join('<br>')+'</div>':'<div class="fx-small">'+(stp.first?'The app\'s starting balance is different from the bank\'s. That is from before your file starts.':'Nothing is missing that day: a payment is on a different day, or the bank\'s order of lines that day is unclear.')+'</div>')
+   +'</div>').join('')+'</div>';
+ h+='<div style="display:flex;gap:6px;margin:10px 0"><button class="fx-chip'+(sbs.all?'':' on')+'" onclick="csvSideBySide(null,false)">Only differences</button><button class="fx-chip'+(sbs.all?' on':'')+'" onclick="csvSideBySide(null,true)">Everything</button></div>';
+ h+='<div class="sb-head"><div>🏦 Bank</div><div>📱 App</div></div>';
+ const show=v.rows.map((r,i)=>({r,i})).filter(x=>sbs.all||x.r.kind!=='match');
+ let last=null,count=0;
+ for(const {r,i} of show){
+  if(count>=400)break;
+  if(r.date!==last){last=r.date;const d=dayMap.get(r.date);h+='<div class="sb-day"><span>'+e(day(r.date))+'</span>'+(d?'<span class="'+(Math.round(d.diff*100)?'bad':'')+'">bank '+money(d.bank)+' · app '+money(d.app)+(Math.round(d.diff*100)?' · off '+money(Math.abs(d.diff)):' ✓')+'</span>':'')+'</div>';}
+  h+=rowHtml(r,i);count++;
+ }
+ if(!show.length)h+='<p class="fx-small">'+(sbs.all?'No lines in these dates.':'No differences: every bank line has its twin in the app.')+'</p>';
+ if(show.length>400)h+='<p class="fx-small">Showing the newest 400. Fix these first, then the rest show.</p>';
+ $('sheet').innerHTML=h;openSheet();try{$('sheet').scrollTop=0;}catch(_){}
+}
+async function sbsAct(i,what){
+ const v=window._sbs,r=v&&v.rows[i],id=sbs.acct;if(!r)return;
+ const now=new Date().toISOString(),before=TXNS.slice(),acc=accLoad(),a=acc[id]=acc[id]||{ids:[],rows:[]};let keys={};
+ if(what==='del'&&r.app){const t=TXNS.find(x=>x===r.app||String(x.id)===String(r.app.id));if(!t)return;Object.assign(t,{deleted:true,deletedAt:now,deletedReason:'Not in the bank (side by side)'});keys={[K_TXNS]:TXNS};}
+ else if(what==='ok'&&r.app){if(!a.ids.includes(String(r.app.id)))a.ids.push(String(r.app.id));keys={[K_ACC]:acc};}
+ else if(what==='okrow'&&r.bank){const k=FinCsvCheck.rowKey(r.bank);if(!a.rows.includes(k))a.rows.push(k);keys={[K_ACC]:acc};}
+ else if(what==='add'&&r.bank){const x=r.bank,sc=suggestCat(x,id);TXNS.push({id:'csv_'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2,7),acct:id,date:x.paid||x.date,amount:+x.amount,note:x.note||'From bank CSV',cat:sc!=='other'?sc:+x.amount>0?'income':'other',src:'csv-check',needsReview:true});keys={[K_TXNS]:TXNS};}
+ else return;
+ try{await saveAtomic(keys);}catch(err){TXNS.length=0;before.forEach(t=>TXNS.push(t));toastMsg('Could not save. Nothing changed.');return;}
+ toastMsg({del:'Removed ✓',ok:'OK, not asked again ✓',okrow:'OK, left out ✓',add:'Added ✓'}[what]);
+ if(st.mode==='multi')multiRun();else compute();try{render();}catch(_){}
+ sbsOpen(id);
+}
+async function setOpenAll(){
+ const list=(mt.results||[]).filter(o=>o.res.openFix);if(!list.length)return;
+ if(!confirm('Use the bank\'s starting balance for '+list.length+' account'+(list.length===1?'':'s')+'?\n\n'+list.map(o=>(acctById(o.acct)||{name:o.acct}).name+': '+money(o.res.openFix.was)+' → '+money(o.res.openFix.to)).join('\n')+'\n\nNo payments are added or changed. The old figures are kept.'))return;
+ const was=list.map(o=>{const a=acctById(o.acct);return a?{a,openBal:a.openBal,openDate:a.openDate}:null;}).filter(Boolean),at=new Date().toISOString();
+ list.forEach(o=>{const a=acctById(o.acct);if(!a)return;a.openBalWas=+a.openBal||0;a.openBal=o.res.openFix.to;a.openDate=o.res.openFix.date;a.openBalFrom='bank-csv';a.openBalSetAt=at;});
+ try{await saveAtomic({[K_ACCTS]:ACCTS});}catch(e){was.forEach(x=>{x.a.openBal=x.openBal;x.a.openDate=x.openDate;delete x.a.openBalWas;delete x.a.openBalFrom;delete x.a.openBalSetAt;});toastMsg('Could not save. Nothing changed.');return;}
+ toastMsg(list.length+' starting balance'+(list.length===1?'':'s')+' now match the bank ✓');mt.applied='Starting balances set from your bank files';
+ multiRun();try{render();}catch(_){}multiPaint();
+}
+Object.assign(window,{csvSideBySide:sbsOpen,csvSbsAct:sbsAct,csvSetOpenAll:setOpenAll});
 Object.assign(window,{csvCheckApply:apply,csvCheckCount:count,csvCheckEdit:edit,csvSetOpen:setOpen,csvStartAcct:startAcct,csvAccReset:accReset});
  Object.assign(window,{csvCheckOpen:open,csvCheckSet:set,csvCheckFile:file,csvCheckProcess:process,csvCheckUseSuggested:useSuggested,csvWhereShort:whereShort,csvWhereHtml:whereHtml});
 })();

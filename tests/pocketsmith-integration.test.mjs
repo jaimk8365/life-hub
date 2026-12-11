@@ -40,5 +40,5 @@ test('importer persists accounts and transactions through Finance storage contra
 test('PocketSmith transactions are deduplicated using external IDs and same-date amount matching',()=>{
   assert.match(importer,/pocketsmithId/);
   assert.match(importer,/importKey:'pocketsmith:'/);
-  assert.match(importer,/!used\.has/);assert.match(importer,/matches\.length===1/);
+  assert.match(importer,/!used\.has/);assert.match(importer,/ok:shop&&g<=5/);assert.match(importer,/!t\.deleted&&String\(t\.acct\)===String\(row\.acct\)/);
 });
