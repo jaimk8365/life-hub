@@ -102,3 +102,16 @@ test('board uses the family repo calendar when its key is set, and works without
   const sw = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
   assert.match(sw, /'\.\/board\/family-data\.mjs'/);
 });
+
+test('Free events from Apple Calendar stay marked free (and private ones say only "Free")', async () => {
+  const ls = mem(); FD.saveToken(ls, KEY);
+  await FD.refresh({ ls, fetchFn: ok({ ...FEED, events: [
+    { date: '2026-12-14', start: '15:00', end: '15:30', title: 'School pick-up', calendar: 'Family', busy: false, free: true },
+    { date: '2026-12-14', start: '06:00', end: '07:00', title: 'Free', calendar: 'Matthew', busy: true, free: true },
+    { date: '2026-12-14', start: '09:00', end: '10:00', title: 'Sneaky', calendar: 'Jaimi', busy: true }
+  ] }), nowMs: NOW });
+  const ev = FD.calendar(ls, NOW).events;
+  assert.deepEqual(ev.map(e => [e.title, e.free]), [['School pick-up', true], ['Free', true], ['Busy', false]]);
+  const html = readFileSync(new URL('../board/index.html', import.meta.url), 'utf8');
+  assert.match(html, /e\.free \? ' is-free' : ''/, 'free events are drawn faded');
+});

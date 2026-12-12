@@ -94,6 +94,7 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid var(-
 .dh span{color:var(--faint);font-weight:600}
 .ev{border-radius:8px;padding:4px 7px;font-size:.82rem;line-height:1.25;background:var(--teal-soft);overflow:hidden;text-overflow:ellipsis}
 .ev.busy{background:var(--card2);color:var(--faint)}
+.row.is-free,.ev.is-free{opacity:.6}
 .ev b{font-variant-numeric:tabular-nums}
 .c-month{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
 .wdh{font-size:.75rem;font-weight:700;color:var(--faint);text-align:center;letter-spacing:.06em;text-transform:uppercase;padding:4px 0}
@@ -195,7 +196,7 @@ function header() {
     <h1>${t.getUTCDate()} ${MN[t.getUTCMonth()]}<span class="clock" id="clock"></span></h1></div>
     <div class="status" id="status" aria-live="polite">${esc(statusText())}</div></div>`;
 }
-const evRow = e => `<div class="row${e.busy ? ' busy' : ''}"><span class="t">${esc(to12(e.start))}</span><div class="what"><b>${esc(e.title)}</b>${e.end && e.start ? `<span>until ${esc(to12(e.end))}</span>` : ''}</div></div>`;
+const evRow = e => `<div class="row${e.busy ? ' busy' : ''}${e.free ? ' is-free' : ''}"><span class="t">${esc(to12(e.start))}</span><div class="what"><b>${esc(e.title)}</b>${e.end && e.start ? `<span>until ${esc(to12(e.end))}${e.free && !e.busy ? ' · free' : ''}</span>` : ''}</div></div>`;
 function shopList(limit) {
   const shop = load('kit_shop', []), open = shop.filter(s => !s.done), list = limit ? open.slice(0, limit) : open;
   return (list.map(s => `<button class="tick" aria-pressed="false" data-shop="${esc(s.id)}"><i>✓</i><span>${esc(s.n)}${s.qty ? ` <small style="color:var(--faint)">· ${esc(s.qty)}</small>` : ''}</span></button>`).join('')
@@ -241,7 +242,7 @@ function calLabel() {
   if (CAL.view === 'week') { const m = monday(a), e = add(m, 6); return `${m.getUTCDate()} ${MN[m.getUTCMonth()].slice(0, 3)} – ${e.getUTCDate()} ${MN[e.getUTCMonth()].slice(0, 3)} ${e.getUTCFullYear()}`; }
   return CAL.view === 'month' ? `${MN[a.getUTCMonth()]} ${a.getUTCFullYear()}` : String(a.getUTCFullYear());
 }
-const chip = e => `<span class="ev${e.busy ? ' busy' : ''}">${e.start ? `<b>${esc(to12(e.start))}</b> ` : ''}${esc(e.title)}</span>`;
+const chip = e => `<span class="ev${e.busy ? ' busy' : ''}${e.free ? ' is-free' : ''}">${e.start ? `<b>${esc(to12(e.start))}</b> ` : ''}${esc(e.title)}</span>`;
 function calHtml() {
   const t = todayD(); let h = `<div class="cal"><div class="cal-bar"><div class="cal-nav"><button class="arr" data-cal="prev" aria-label="Back">‹</button><span class="lbl" aria-live="polite">${calLabel()}</span><button class="arr" data-cal="next" aria-label="Forward">›</button></div><button class="tdy" data-cal="today">Today</button></div>
     <div class="seg" role="group" aria-label="Calendar view">${['week', 'month', 'year'].map(v => `<button aria-pressed="${CAL.view === v}" data-cal="v:${v}">${v[0].toUpperCase() + v.slice(1)}</button>`).join('')}</div>`;
