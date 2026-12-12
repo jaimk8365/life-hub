@@ -33,8 +33,8 @@ export function cleanFeed(feed) {
   const txt = (v, n) => String(v ?? '').slice(0, n);
   const events = feed.events.filter(e => e && DATE.test(e.date) && (e.start == null || TIME.test(e.start)) && (e.end == null || TIME.test(e.end))).map(e => ({
     date: e.date, start: e.start ?? null, end: e.end ?? null,
-    title: e.busy ? 'Busy' : txt(e.title, 120), location: e.busy ? '' : txt(e.location, 120),
-    calendar: txt(e.calendar, 40), busy: !!e.busy
+    title: e.busy ? (e.free ? 'Free' : 'Busy') : txt(e.title, 120), location: e.busy ? '' : txt(e.location, 120),
+    calendar: txt(e.calendar, 40), busy: !!e.busy, free: !!e.free
   }));
   return { updatedISO: feed.updatedISO, events };
 }
