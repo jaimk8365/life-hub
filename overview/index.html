@@ -39,6 +39,21 @@
   .chip{border:1px solid var(--line);background:var(--paper);border-radius:14px;padding:9px 12px;font:700 13.5px inherit;font-family:inherit;color:var(--ink);cursor:pointer;display:inline-flex;gap:6px;align-items:center;min-height:44px}
   .chip.on{background:#EAF3EE;border-color:#BFDCCB;color:var(--good)}.chip strong{font-family:'Fraunces',serif;font-size:19px}
   a.row{text-decoration:none}
+  /* For you / Weekly aims / Patterns (overview/nudges.mjs) */
+  .nudges{display:grid;gap:10px}
+  .nudge{display:grid;grid-template-columns:34px minmax(0,1fr);gap:10px;align-items:start;background:var(--paper);border:1px solid var(--line);border-radius:16px;padding:12px}
+  .nudge>i{font-style:normal;font-size:24px;text-align:center;line-height:1.2}.nudge b{font-size:15px;overflow-wrap:anywhere}
+  .nudge small,.pat small{display:block;color:var(--ink-soft);font-weight:600;font-size:12.5px;margin-top:3px}
+  .nudge .tag{font:800 11.5px system-ui,sans-serif;font-style:normal;border-radius:999px;padding:3px 9px;background:var(--line-soft);color:var(--ink-soft);white-space:nowrap}
+  .nudge .tag.bad{background:#F8E1DB;color:var(--bad)}.nudge .tag.warn{background:#FCF4DC;color:#7A5B10}
+  .nudge .acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:9px}
+  .nudge .acts button{border:0;border-radius:12px;min-height:44px;padding:0 14px;font:800 14px inherit;font-family:inherit;cursor:pointer}
+  .nudge .acts .go{background:var(--ink);color:#fff}.nudge .acts .no{background:var(--line-soft);color:var(--ink-soft)}
+  .ov>h2 button.q{margin-left:6px;min-height:28px!important;height:28px;width:28px;padding:0;border-radius:50%;font:800 13px inherit;font-family:inherit}
+  .help{background:#EEF5FB;border-radius:12px;padding:9px 11px;font-weight:600;font-size:13px;color:var(--ink-soft);margin:0 0 10px}
+  .aim{border:1px solid var(--line);background:var(--paper);border-radius:999px;min-height:32px;padding:0 10px;font:800 12.5px inherit;font-family:inherit;color:var(--ink);cursor:pointer;margin-left:6px}
+  .bar u.warn{background:#E6B855}.bar u.hit{background:#3F7D5C}
+  .pat{display:grid;grid-template-columns:30px minmax(0,1fr);gap:8px;padding:9px 2px;border-top:1px solid var(--line-soft)}.pat:first-of-type{border-top:0}.pat i{font-style:normal;font-size:20px;text-align:center}.pat b{font-size:14.5px}
 </style>
 <link rel="stylesheet" href="../theme-jaimi.css" />
 </head>
@@ -52,6 +67,8 @@
 import * as Day from '../plan/core.mjs';
 import { snapshot, weatherView, dumpToInbox, weekReview, WEATHER_URL } from './core.mjs';
 import { due as plantsDue } from '../plants/core.mjs';
+import * as N from './nudges.mjs';
+import * as Admin from '../admin/core.mjs';
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const read = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k) || 'null'); return v == null ? d : v; } catch { return d; } };
 const todayISO = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
@@ -59,12 +76,56 @@ const dayWord = (iso, today) => iso === today ? 'Today' : iso === Day.addDays(to
 const st = document.createElement('style'); st.textContent = Day.SHARED_CSS; document.head.appendChild(st);
 
 let draft = '', said = '', tab = 'today', listening = false;
+/* ---------- For you, Weekly aims and Patterns (ideas from the Lucie app): quiet unless something is worth a look ---------- */
+let lastNudges = [], nudgeSaid = '', saidTimer = 0;
+const helpOpen = new Set(), HELP = {
+  nudges: 'Up to 3 at a time, and only when something is worth a look. Each one says why. Nothing happens until you tap.',
+  aims: 'How many days a week you want each habit. Tap 🎯 to change it. If you fall behind, For you offers a free half hour.',
+  patterns: 'Things that tend to go together in your last 4 weeks of sleep, steps, habits and moods. The more you log, the more it finds.',
+};
+const qBtn = k => `<button type="button" class="q" data-help="${k}" aria-label="What is this?" aria-expanded="${helpOpen.has(k)}">?</button>`;
+const helpLine = k => helpOpen.has(k) ? `<div class="help">${esc(HELP[k])}</div>` : '';
+const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2, 7));
+const itemsOf = v => Array.isArray(v) ? v : (v && Array.isArray(v.items) ? v.items : []);
+function forYouHtml(nd) {
+  return helpLine('nudges') + `<div class="nudges">${nd.map(n => `<div class="nudge"><i aria-hidden="true">${esc(n.icon)}</i><div><b>${esc(n.title)}</b>${n.tag ? ` <em class="tag ${esc(n.tone || '')}">${esc(n.tag)}</em>` : ''}<small>💬 ${esc(n.why)}</small><div class="acts"><button type="button" class="go" data-nudge="${esc(n.id)}">${esc(n.action.label)}</button><button type="button" class="no" data-nudge-hide="${esc(n.id)}">Not now</button></div></div></div>`).join('')}</div>` + (nudgeSaid ? `<div class="said" role="status">${esc(nudgeSaid)}</div>` : '');
+}
+function aimsHtml(today) {
+  const cs = N.habitCheckins(read('cp_habits_v1', null), read(N.KEY, null), today);
+  return helpLine('aims') + (cs.length ? cs.map(c => `<div class="goal"><b>${esc(c.icon)} ${esc(c.name)}</b><button type="button" class="aim" data-aim="${esc(c.id)}" aria-label="Weekly aim ${c.aim} days. Tap to change.">🎯 ${c.aim}/wk</button><div class="bar"><u class="${c.status === 'done' ? 'hit' : c.status === 'behind' || c.status === 'tight' ? 'warn' : ''}" style="width:${c.pct}%"></u></div><small>${c.done} of ${c.aim} this week · ${esc(N.AIM_WORDS[c.status])}</small></div>`).join('') : '<div class="none">Add habits on Today to give them a weekly aim</div>');
+}
+function patternsHtml(today) {
+  const pt = N.patterns({ health: read('health_v1', null), habits: read('cp_habits_v1', null), journal: read('brain_journal_v1', null), today });
+  return helpLine('patterns') + (pt.found.length ? pt.found.map(p => `<div class="pat"><i aria-hidden="true">${esc(p.icon)}</i><div><b>${esc(p.text)}</b><small>${esc(p.why)}</small></div></div>`).join('') : `<div class="none">Nothing yet. Patterns show up after a few nights each of good and short sleep, plus habit ticks or moods. ${pt.days} ${pt.days === 1 ? 'day' : 'days'} of sleep or steps logged so far.</div>`);
+}
+function putOnPlanner(block) {
+  try { // the Planner is open in the next frame: add it there, so its own copy of the day stays the true one (same as Life Admin)
+    const w = parent !== window && parent.document.getElementById('f-plan').contentWindow;
+    if (w && w.document.getElementById('root')) { w.eval('(b)=>{BLOCKS.push(b);save(K_BLOCKS,BLOCKS);render();}')(block); return; }
+  } catch { /* not open: write it straight to storage below */ }
+  if (localStorage.getItem('plan_blocks') === null) throw new Error('Open My Planner once first.');
+  const l = read('plan_blocks', []); l.push(block); localStorage.setItem('plan_blocks', JSON.stringify(l));
+}
+function sayNudge(text) { nudgeSaid = text; clearTimeout(saidTimer); saidTimer = setTimeout(() => { nudgeSaid = ''; draw(); }, 6000); }
+function onNudgeTap(t) {
+  const today = todayISO();
+  if (t.dataset.help) { const k = t.dataset.help; if (helpOpen.has(k)) helpOpen.delete(k); else helpOpen.add(k); return; }
+  if (t.dataset.aim) { const st = read(N.KEY, null), c = N.habitCheckins(read('cp_habits_v1', null), st, today).find(x => x.id === t.dataset.aim); if (c) localStorage.setItem(N.KEY, JSON.stringify(N.setAim(st, c.id, N.nextAim(c.aim)))); return; }
+  if (t.dataset.nudgeHide) { localStorage.setItem(N.KEY, JSON.stringify(N.hide(read(N.KEY, null), t.dataset.nudgeHide, today))); return sayNudge('👍 Hidden for today'); }
+  const n = lastNudges.find(x => x.id === t.dataset.nudge); if (!n) return; const a = n.action;
+  if (a.go) { try { if (a.go.startsWith('cp:')) parent.showCopilot(a.go.slice(3)); else parent.show(a.go); } catch { /* opened on its own */ } return; }
+  const when = new Date(a.date + 'T12:00:00').toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short' }) + ' ' + Day.to12(a.start);
+  if (a.kind === 'admin') { const item = itemsOf(read('la_items', [])).find(i => i && i.id === a.itemId); if (!item) throw new Error('That Life Admin item has gone.'); putOnPlanner(Admin.plannerBlock(item, { date: a.date, start: a.start, id: uid(), icon: '📋' })); return sayNudge('✓ ' + item.name + ' is on your Planner, ' + when); }
+  if (a.kind === 'habit') { const h = ((read('cp_habits_v1', null) || {}).habits || []).find(x => x && x.id === a.habitId); if (!h) throw new Error('That habit has gone.'); putOnPlanner(N.habitBlock(h, { date: a.date, start: a.start, id: uid() })); return sayNudge('✓ ' + h.name + ' is on your Planner, ' + when); }
+}
 const FACES = ['', '😣', '😕', '😐', '🙂', '😄'];
 function weekHtml(today) {
   const w = weekReview({ journal: read('brain_journal_v1', null), habits: read('cp_habits_v1', null), health: read('health_v1', null), homeLog: read('home_log', []), plants: read('plants_v1', null), wish: read('wish_v1', null), admin: read('la_items', []), today });
   const stat = (icon, n, label, go) => `<button type="button" class="chip" data-go="${go}">${icon} <strong>${n}</strong> ${label}</button>`, num = v => v == null ? '—' : Math.round(v).toLocaleString('en-AU');
   const card = (title, body) => `<section class="ov"><h2>${title}</h2>${body}</section>`;
-  return card('🙂 How the week felt', `<div class="chips">${w.moods.map(m => `<span class="chip" title="${esc(m.iso)}">${m.mood ? FACES[m.mood] : '·'}</span>`).join('')}</div>${w.wrote ? '' : '<div class="none">No journal this week. A Quick win takes 20 seconds.</div>'}`)
+  return `<section class="ov"><h2>🎯 Weekly aims${qBtn('aims')}</h2>${aimsHtml(today)}</section>`
+    + `<section class="ov"><h2>🔍 Patterns I noticed${qBtn('patterns')}</h2>${patternsHtml(today)}</section>`
+    + card('🙂 How the week felt', `<div class="chips">${w.moods.map(m => `<span class="chip" title="${esc(m.iso)}">${m.mood ? FACES[m.mood] : '·'}</span>`).join('')}</div>${w.wrote ? '' : '<div class="none">No journal this week. A Quick win takes 20 seconds.</div>'}`)
     + card('✨ Wins', w.wins.length ? `<div class="top">${w.wins.map(x => `<div><b>✓</b><span>${esc(x)}</span></div>`).join('')}</div>` : '<div class="none">Write a win in Brain → Night or Quick win.</div>')
     + card('✅ What you did', `<div class="chips">${stat('🧹', w.chores, 'home tasks', 'homecare')}${stat('🪴', w.plantCare, 'plant care', 'plants')}${stat('📓', w.wrote, 'journal', 'brain')}</div>${w.habits.length ? `<div class="chips" style="margin-top:8px">${w.habits.map(h => `<span class="chip${h.done >= 5 ? ' on' : ''}">${esc(h.icon)} ${esc(h.name)} ${h.done}/7</span>`).join('')}</div>` : ''}`)
     + card('❤️ Your body, daily average', `<div class="chips">${stat('👟', num(w.steps), 'steps', 'health')}${stat('😴', w.sleep == null ? '—' : w.sleep.toFixed(1), 'h sleep', 'health')}${stat('🏃', num(w.move), 'min', 'health')}</div>`)
@@ -78,8 +139,11 @@ function draw() {
   const card = (title, go, body, cls = '') => `<section class="ov ${cls}"><h2>${title}${go ? `<button type="button" data-go="${go}">Open ›</button>` : ''}</h2>${body}</section>`;
   document.getElementById('seg').innerHTML = [['today', '☀️ Today'], ['week', '📅 This week']].map(([k, n]) => `<button type="button" class="${tab === k ? 'on' : ''}" data-tab="${k}" aria-pressed="${tab === k}">${n}</button>`).join('');
   if (tab === 'week') { document.getElementById('root').innerHTML = weekHtml(today); return; }
+  try { lastNudges = N.nudges({ admin: itemsOf(read('la_items', [])), blocks: read('plan_blocks', []), events: read('lhcache_cal_v1', []), done: read('plan_done', {}), habits: read('cp_habits_v1', null), health: read('health_v1', null), state: read(N.KEY, null), today, nowMin }); } catch { lastNudges = []; }
+  const forYou = lastNudges.length || nudgeSaid ? `<section class="ov wide"><h2>💡 For you${qBtn('nudges')}</h2>${forYouHtml(lastNudges)}</section>` : '';
   document.getElementById('root').innerHTML =
     card('🎯 Right now', 'cp:now', Day.nowNextHtml(s.nowNext, { esc, nowMin, at: Date.now() }) + `<div class="chips" style="margin-top:10px"><button type="button" class="chip" data-go="plan"><strong>${s.day.done}/${s.day.total}</strong> today</button><button type="button" class="chip" data-go="cp:inbox">📥 <strong>${s.counts.inbox}</strong> inbox</button><button type="button" class="chip" data-go="tasks">✅ <strong>${s.counts.tasks}</strong> tasks</button>${plantJobs === null ? '' : `<button type="button" class="chip${plantJobs ? '' : ' on'}" data-go="plants">🪴 <strong>${plantJobs}</strong> plants</button>`}<button type="button" class="chip" data-go="finance">💰 Money</button></div>`, 'wide')
+    + forYou
     + card(s.top3From === 'week' ? '⭐ Top 3 this week' : '⭐ Top 3 today', 'cp:now', s.top3.length ? `<div class="top">${s.top3.map((t, n) => `<div class="${t.done ? 'done' : ''}"><b>${n + 1}</b><span>${esc(t.title)}</span></div>`).join('')}</div>` : '<div class="none">Nothing urgent. Pick your three on Now.</div>')
     + card('🧠 Brain dump', 'cp:inbox', `<form class="dump" id="dump"><button type="button" id="dumpMic" style="border:0;border-radius:14px;min-width:52px;background:var(--sun-soft,#FFF3C4);font-size:22px;cursor:pointer" aria-label="Speak instead of typing">🎤</button><textarea name="text" placeholder="Get it out of your head. One thought per line." aria-label="Brain dump">${esc(draft)}</textarea><button type="submit" aria-label="Park these thoughts">＋</button></form><div class="said" id="said" role="status">${esc(said)}</div>`)
     + card('📅 Coming up', 'plan', s.coming.length ? s.coming.map(e => `<button type="button" class="row" data-go="plan" data-date="${esc(e.date)}"><i aria-hidden="true">📅</i><span><b>${esc(e.title)}</b><small>${e.start ? esc(Day.to12(e.start)) : 'All day'}</small></span><em class="${e.today ? 'hot' : ''}">${esc(dayWord(e.date, today))}</em></button>`).join('') : '<div class="none">Nothing on the calendar this week</div>')
@@ -93,6 +157,8 @@ function draw() {
 }
 document.addEventListener('click', e => {
   const seg = e.target.closest('[data-tab]'); if (seg) { tab = seg.dataset.tab; return draw(); }
+  const nb = e.target.closest('[data-nudge],[data-nudge-hide],[data-aim],[data-help]');
+  if (nb) { try { onNudgeTap(nb); } catch (err) { sayNudge(err.message || 'That did not work.'); } return draw(); }
   const t = e.target.closest('[data-item],[data-go]'); if (!t) return;
   try {
     if (t.dataset.item) return parent.goAdminItem(t.dataset.item);

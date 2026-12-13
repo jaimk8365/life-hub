@@ -4,6 +4,14 @@ Newest at the top. Keep each entry to a few lines.
 
 ## Hand-off (read this first)
 
+### 13/12 midday: Overview gets For you, Weekly aims and Patterns, ideas from the Lucie app (PUSHED 13/12)
+- Jaimi asked (Claude chat): research Lucie (personal AI by RHISE AI), add the top 3 ideas to Life Hub, push.
+- New overview/nudges.mjs (pure, tested). Saved state hq_nudges_v1 = { hidden, aims } (hq_ prefix, so it syncs).
+- Today tab "💡 For you" only shows when something is worth a look, max 3, each says why, Not now hides it for today: short sleep (health_v1 today < 6h) → Open the toolbox; Life Admin due within 14 days with no Planner block (adminRef) → 🗓️ Plan it · free slot; a habit behind its weekly aim → 🗓️ Block 30 min · free slot (block carries habitRef). Free slot: after 4pm weekdays, from 8am weekends, earlier if the evening is full, else tomorrow. Blocks are written the way Life Admin does it.
+- This week tab: "🎯 Weekly aims" (per habit, default 4, tap 🎯 to cycle 1–7, bar + On track / 1 spare day / Every day from now / Aim hit) and "🔍 Patterns I noticed" (last 4 weeks: 7h+ sleep vs habits and mood, steps vs mood, best habit vs mood; 3+ days each way; "A pattern, not a rule"). ? explainer on each card.
+- Proof: tests/overview-nudges.test.mjs (6 tests); full suite run on this push. Headless Chrome at phone size with made-up data: cards, Plan it (Car rego placed at 5pm after a 4pm event, card gone), Not now, aim cycling, Patterns; no page errors. sw lifehub-v130.
+- Pushed from a separate worktree on top of Family Hub stage 1 while Codex was working in the main folder. Main folder: its own unpushed work (finance/*, index.html, money tests, sw.js, PROGRESS.md, copilot-shell test) left as it was; the next pull will conflict in sw.js / PROGRESS.md / tests/copilot-shell.test.mjs (Family Hub already did that): keep both sides and bump sw past v130.
+
 ### 13/12 noon: "‹ Back to the check" on Side by side did nothing (PUSHED 13/12)
 - Jaimi's screenshot (Loan Repay side by side): the back link called paint() / multiPaint(), which live inside csv-check.js's closure, so the tap did nothing. Now csvPaint() / csvMultiPaint() (exported).
 - Proof: new test in tests/csv-and-sections.test.mjs; whole-app smoke now taps ‹ Back to the check and lands on "Check all my accounts" (77 pass, only the known /service-worker.js 404). 764 passed.
