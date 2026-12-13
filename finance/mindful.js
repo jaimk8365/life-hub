@@ -60,6 +60,10 @@
  const median=a=>{const s=a.slice().sort((x,y)=>x-y),m=s.length>>1;return s.length%2?s[m]:(s[m-1]+s[m])/2;};
  /* txns: spending (amount < 0) from the last ~4 months. remembered: {key:{yes:true}|{no:true}}. bills: names already planned.
     Finds the same shop paid on a steady rhythm (weekly, fortnightly or monthly) for a steady amount, and when it is next due. */
+ function rise(ts,today){
+  const amt=t=>-(+t.amount),lastA=amt(ts[ts.length-1]);let i=ts.length-1;while(i>0&&Math.abs(amt(ts[i-1])-lastA)<=Math.max(.01,lastA*.01))i--;
+  const before=i>0?amt(ts[i-1]):null;return{rose:before!=null&&lastA>before*1.1&&lastA-before>=2&&ts[i].date>=shift(today,-60),wasAmount:before==null?null:r2(before)};
+ }
  function regulars(txns,o){
   o=o||{};const today=o.today,since=shift(today,-125),mem=o.remembered||{},billWords=(o.bills||[]).map(keyOf).filter(Boolean),spendAccts=o.accts?new Set(o.accts):null;
   const by={};
@@ -82,7 +86,10 @@
    if(!(mem[k]&&mem[k].yes)&&!(steady&&even))continue;
    const last=ts[ts.length-1],step=d=>every==='monthly'?addMonth(d,1):shift(d,every==='fortnightly'?14:7);
    let next=step(last.date);while(next<shift(today,-3))next=step(next);
-   out.push({key:k,name:String(last.note||k).replace(/\s+/g,' ').slice(0,40),cat:last.cat||null,amount:r2(mid),every:every||'monthly',next,acct:last.acct,count:ts.length,confirmed:!!(mem[k]&&mem[k].yes)});
+   // first seen recently = new. Went up: the latest price is dearer than the one before it, and the rise was in the last 2 months
+   const ev=every||'monthly',perMonth=r2(mid*({weekly:52/12,fortnightly:26/12,monthly:1}[ev]||1));
+   out.push({key:k,name:String(last.note||k).replace(/\s+/g,' ').slice(0,40),cat:last.cat||null,amount:r2(mid),every:ev,next,acct:last.acct,count:ts.length,confirmed:!!(mem[k]&&mem[k].yes),
+    first:ts[0].date,last:last.date,lastAmount:r2(-last.amount),perMonth,isNew:ts[0].date>=shift(today,-70),...rise(ts,today)});
   }
   return out.sort((a,b)=>a.next.localeCompare(b.next)||b.amount-a.amount);
  }

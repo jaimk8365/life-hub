@@ -59,6 +59,18 @@
   .crumb-quick button{display:inline-flex;align-items:center;justify-content:center;gap:5px;width:36px;height:32px;min-height:32px!important;border:1px solid var(--line);border-radius:999px;background:var(--card);font-size:15px;line-height:1;cursor:pointer;margin:0;padding:0;font-family:inherit;color:var(--ink)}
   .crumb-quick button span{display:none;font:700 12.5px 'Hanken Grotesk',system-ui,sans-serif}
   .crumb-quick button.on{background:rgba(232,146,124,.18);border-color:var(--coral)}
+  /* Finance shortcut shows your spending money until pay day (Money plan), coloured, with a dot when something new needs a look */
+  .crumb-quick button{position:relative}
+  .crumb-quick button.fin-money{width:auto;padding:0 10px;background:#E3F4EA;border-color:#BfE3CD;color:#2F7D57}
+  .crumb-quick button.fin-money.tight{background:#FFF3D6;border-color:#F1D79A;color:#8a6200}
+  .crumb-quick button.fin-money.short{background:#FBE3DE;border-color:#F0B9AC;color:#B4432F}
+  .crumb-quick button.fin-money b{font:800 13px 'Hanken Grotesk',system-ui,sans-serif}
+  .crumb-quick button.fin-money span:not(.count-badge){display:none!important}
+  .crumb-quick .count-badge{position:absolute;top:-6px;right:-6px}
+  .crumb-quick button .count-badge:not([hidden]){display:inline-flex}
+  /* inside Finance on a phone the top bar also carries 🏡 Life, so the shortcut goes back to a plain 💰 (the dot stays) */
+  @media (max-width:759px){ body.in-finance .crumb-quick button.fin-money{width:36px;padding:0;background:var(--card);border-color:var(--line)} body.in-finance .crumb-quick button.fin-money b{display:none} }
+  #b-finance{position:relative}
   .crumb-quick button:focus-visible,.crumb-sub button:focus-visible{outline:2px solid var(--coral);outline-offset:2px}
   @media (min-width:1080px){ .crumb-quick button{width:auto;padding:0 11px} .crumb-quick button span{display:inline} }
   @media (max-width:479px){ .crumb-back span{display:none} .crumb-back{padding:0 11px 0 9px} }
@@ -222,7 +234,7 @@
       <button type="button" data-q="cp:today" onclick="showCopilot('today')" aria-label="Today" title="Today">☀️<span>Today</span></button>
       <button type="button" data-q="plan" onclick="show('plan')" aria-label="Planner" title="Planner">🗓️<span>Planner</span></button>
       <button type="button" data-q="tasks" onclick="show('tasks')" aria-label="Tasks" title="Tasks">✅<span>Tasks</span></button>
-      <button type="button" data-q="finance" onclick="show('finance')" aria-label="Finance" title="Finance">💰<span>Finance</span></button>
+      <button type="button" data-q="finance" id="crumbFinance" onclick="financeQuick()" aria-label="Finance" title="Finance">💰<b id="crumbMoneyAmt" hidden></b><span>Finance</span><span class="count-badge" data-fin-count hidden>0</span></button>
     </div>
     <button id="crumbFind" class="crumb-find" type="button" onclick="toggleFind()" aria-label="Search everything" aria-expanded="false">🔍</button>
     <button id="crumbLife" class="crumb-life" type="button" onclick="toggleMore()" aria-label="All Life Hub sections"><span aria-hidden="true">🏡</span>Life</button>
@@ -275,7 +287,7 @@
     <button id="b-homecare" class="sec" onclick="goHomeCare()"><span class="ico">🏠</span><span>Home care</span></button>
     <button id="b-plants" class="sec" onclick="show('plants')"><span class="ico">🪴</span><span>Plants</span></button>
     <span class="nav-label">Money &amp; paperwork</span>
-    <button id="b-finance" onclick="show('finance')"><span class="ico">💰</span><span>Finance</span></button>
+    <button id="b-finance" onclick="show('finance')"><span class="ico">💰</span><span>Finance</span><span class="count-badge" data-fin-count hidden>0</span></button>
     <button id="b-admin" class="sec" onclick="show('admin')"><span class="ico">📋</span><span>Life Admin</span></button>
     <button id="b-wish" class="sec" onclick="show('wish')"><span class="ico">🛍️</span><span>Wishlist</span></button>
     <span class="nav-label">Me</span>
@@ -651,6 +663,7 @@
     const requested=query.get('tab')==='copilot'?location.hash.slice(1)||'now':null;
     if(requested){showCopilot(requested);return;}
     if(query.get('tab')==='finance'){show('finance');return;}
+    if(query.get('tab')==='money'){financeQuick(true);return;}
     // Coming back after a break (3 hours or more): land on your day, not wherever you were. Mornings open Today, later opens Now.
     try {
       const seen = JSON.parse(localStorage.getItem(K_LAST_OPENED) || '{}'), last = Math.max(0, ...Object.values(seen).map(Number).filter(Number.isFinite));
@@ -842,6 +855,35 @@
     document.querySelectorAll('[data-inbox-count]').forEach(b=>{b.textContent=count>99?'99+':String(count);b.hidden=count===0;});
   }
   window.addEventListener('storage',event=>{if(!event.key||event.key.startsWith('cp_'))refreshInboxBadge();});
+  /* Spending money on the top bar. Finance writes a small note (fin_glance_v1) when it works out the Money plan; it shows only on a
+     device that remembers the passcode (so the numbers are already one tap away), only if it is switched on in the Money plan,
+     and with the day it was worked out when that was not today. The dot counts new things in the Money plan not seen yet. */
+  function refreshMoneyGlance(){try{moneyGlance();}catch(e){}}   // storage can be blocked (private browsing): then it just does not show
+  function moneyGlance(){
+    let g=null;try{g=JSON.parse(localStorage.getItem('fin_glance_v1')||'null');}catch(e){g=null;}
+    const unlocked=!!localStorage.getItem('hub_key'),btn=document.getElementById('crumbFinance'),amt=document.getElementById('crumbMoneyAmt');
+    const age=g&&g.at?(Date.now()-Date.parse(g.at))/864e5:99,x=g&&g.glance;
+    const on=!!(unlocked&&x&&g.show!==false&&age<7&&isFinite(+x.safe));
+    if(btn&&amt){
+      btn.classList.toggle('fin-money',on);btn.classList.remove('ok','tight','short');amt.hidden=!on;
+      if(on){
+        const day=new Date(g.at).toDateString()===new Date().toDateString()?'':' · '+new Date(g.at).toLocaleDateString('en-AU',{weekday:'short'});
+        btn.classList.add(x.status==='short'?'short':x.status==='tight'?'tight':'ok');
+        amt.textContent=(x.trusted===false?'≈':'')+'$'+Math.max(0,Math.round(+x.safe)).toLocaleString('en-AU')+day;
+        const until=x.until?new Date(x.until+'T12:00:00').toLocaleDateString('en-AU',{weekday:'short',day:'numeric',month:'short'}):'pay day';
+        btn.title='Spending money until '+until+' (about $'+Math.round(+x.daily||0)+' a day). Tap for the Money plan.';btn.setAttribute('aria-label',btn.title);
+      }else{btn.title='Finance';btn.setAttribute('aria-label','Finance');}
+    }
+    const n=unlocked&&g&&Array.isArray(g.unseen)?g.unseen.length:0;
+    document.querySelectorAll('[data-fin-count]').forEach(b=>{b.textContent=String(Math.min(n,9));b.hidden=n===0;b.title=n?g.unseen.map(u=>u.text).join('\n'):'';});
+  }
+  function financeQuick(force){
+    const b=document.getElementById('crumbFinance');
+    show('finance');
+    if(!force&&!(b&&(b.classList.contains('fin-money')||!b.querySelector('[data-fin-count]').hidden)))return;
+    let tries=0;const t=setInterval(()=>{tries++;try{const w=document.getElementById('f-finance').contentWindow;if(w&&typeof w.acctPlanOpen==='function'){clearInterval(t);w.acctPlanOpen();}}catch(e){}if(tries>40)clearInterval(t);},250);
+  }
+  window.addEventListener('storage',event=>{if(!event.key||event.key==='fin_glance_v1'||event.key==='hub_key')refreshMoneyGlance();});
   window.addEventListener('message',event=>{
     if(event.origin!==location.origin)return;
     const tasks=document.getElementById('f-tasks');
@@ -868,6 +910,7 @@
   });
   window.setInterval(refreshInboxBadge,60000);
   refreshInboxBadge();
+  refreshMoneyGlance();
   let keySequence='';
   let keyTimer=0;
   document.addEventListener('keydown',event=>{

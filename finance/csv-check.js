@@ -686,7 +686,7 @@
   }
   $('sheet').innerHTML=h;count();
  }
- Object.assign(window,{csvMultiOpen:multiOpen,csvMultiFiles:multiFiles,csvMultiAssign:multiAssign,csvMultiForget:multiForget,csvMultiProcess:multiProcess});
+ Object.assign(window,{csvMultiPaint:multiPaint,csvMultiOpen:multiOpen,csvMultiFiles:multiFiles,csvMultiAssign:multiAssign,csvMultiForget:multiForget,csvMultiProcess:multiProcess});
  /* The account's opening balance, from the bank's own balances, once a file covering its whole history matches every payment.
    This is the account's starting figure, not a payment, and the old one is kept so it can be put back. */
 async function setOpen(id,val,date){
@@ -713,7 +713,7 @@ function sbsOpen(id,all){
  const rowHtml=(r,i)=>'<div class="sb-row sb-'+r.kind+'">'+cell('bank',r.bank)+cell('app',r.app)+'</div>'+act(r,i);
  const dayMap=new Map(v.days.map(d=>[d.date,d]));
  let h=CC_CSS+'<style>.sb-row{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:4px 0}.sb-c{border-radius:10px;padding:7px 9px;background:#fff;color:#15384D;font-size:.9em;display:flex;flex-direction:column;gap:2px;min-width:0}.sb-c span{overflow-wrap:anywhere}.sb-c small{opacity:.7}.sb-match .sb-c{background:#E9F5EE}.sb-bank .sb-bank,.sb-app .sb-app{background:#FFF1E0;border:2px solid #E8A24A}.sb-none{background:repeating-linear-gradient(45deg,#F6EFE2,#F6EFE2 6px,#FBF7EE 6px,#FBF7EE 12px);color:#8A6D3B;align-items:center;justify-content:center;font-weight:700}.sb-head{display:grid;grid-template-columns:1fr 1fr;gap:6px;font-weight:800;position:sticky;top:0;background:var(--paper,#FFF8E8);padding:6px 0;z-index:2}.sb-day{display:flex;justify-content:space-between;gap:8px;margin:12px 0 2px;font-weight:800;font-size:.9em}.sb-day .bad{color:#B3261E}.sb-act{margin:0 0 6px;text-align:right;font-size:.88em}.sb-step{background:#fff;color:#15384D;border-radius:12px;padding:10px 12px;margin:6px 0;border-left:5px solid #E8A24A}</style>'
-  +'<button class="close" onclick="closeSheet()">✕</button><button class="fx-back" onclick="'+(st.mode==='multi'?'multiPaint()':'paint()')+'">‹ Back to the check</button><h2>↔️ '+e(a.name)+': bank and app</h2>'
+  +'<button class="close" onclick="closeSheet()">✕</button><button class="fx-back" onclick="'+(st.mode==='multi'?'csvMultiPaint()':'csvPaint()')+'">‹ Back to the check</button><h2>↔️ '+e(a.name)+': bank and app</h2>'
   +'<p class="fx-small">'+e(day(x.res.from))+' to '+e(day(x.res.to))+'. Green: in both. Orange: only on one side.</p>';
  // where the difference comes from
  if(!v.steps.length)h+=v.days.length?'<div class="fh-meaning fh-t-good"><p class="fh-mean-main">✅ The bank and the app agree every day.</p></div>':'';
@@ -758,5 +758,5 @@ async function setOpenAll(){
 }
 Object.assign(window,{csvSideBySide:sbsOpen,csvSbsAct:sbsAct,csvSetOpenAll:setOpenAll});
 Object.assign(window,{csvCheckApply:apply,csvCheckCount:count,csvCheckEdit:edit,csvSetOpen:setOpen,csvStartAcct:startAcct,csvAccReset:accReset});
- Object.assign(window,{csvCheckOpen:open,csvCheckSet:set,csvCheckFile:file,csvCheckProcess:process,csvCheckUseSuggested:useSuggested,csvWhereShort:whereShort,csvWhereHtml:whereHtml});
+ Object.assign(window,{csvPaint:paint,csvCheckOpen:open,csvCheckSet:set,csvCheckFile:file,csvCheckProcess:process,csvCheckUseSuggested:useSuggested,csvWhereShort:whereShort,csvWhereHtml:whereHtml});
 })();

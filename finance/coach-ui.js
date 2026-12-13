@@ -257,6 +257,7 @@ function coachRender(){
     }
     const open=s.steps.includes('accountability')?[]:FinCoach.followUps(st,coachEvidence()).slice(0,3);   // already covered in "How last week went"
     if(open.length)body+='<div class="fh-meaning fh-t-watch"><div class="fh-mean-h">From earlier</div>'+open.map(a=>'<p>'+esc(a.text)+(a.verdict==='kept'?' · ✅ on track':a.verdict==='missed'?' · ⚠️ not yet':'')+' <button class="fh-link" onclick="coachActionDone(\''+esc(a.id)+'\')">Mark done</button></p>').join('')+'</div>';
+    if(s.kinds.includes('payday')&&!(f&&f.kind==='data')&&typeof acctPlanTopIdeaHtml==='function'){const ih=acctPlanTopIdeaHtml();if(ih)body+='<div class="fh-mean-h" style="margin-top:10px">💡 One idea from your Money plan</div>'+ih+'<p class="tiny">One tap does it. It rests for 4 weeks after.</p>';}
   }else if(step==='income'){
     const p=coachPayCheck();
     body=(p.rows.length?'<div class="ck-rows">'+p.rows.map(r=>coachRow(r.person,r.status==='missing'?'<span class="fh-muted">not yet</span>':FinCoach.aud(r.received),r.text)).join('')+'</div>':'<p class="f">No pay is expected this week.</p>')
@@ -283,7 +284,7 @@ function coachRender(){
     let regs=[];try{regs=typeof mindfulRegularsDue==='function'?mindfulRegularsDue(FinDates.budgetWeek(todayISO()).end):[];}catch(e){}
     if(regs.length)body+='<div class="fh-mean-h" style="margin-top:10px">🔁 Regular payments I noticed ('+regs.length+')</div><p class="tiny" style="text-transform:none">Not set up as bills, but they come out on a rhythm. They are counted as must-pay this week.</p>'
      +regs.map(r=>'<div class="ck-row"><span>'+esc(r.name)+'<small style="display:block" class="tiny">'+esc(r.every)+' · next '+esc(FinDates.short(r.next))+' · '+esc((acctById(r.acct)||{}).name||r.acct)+(r.confirmed?' · ✓ remembered':'')+'</small></span><b>'+FinCoach.aud(r.amount)+'</b></div>'
-      +(r.confirmed?'':'<p class="tiny ck-why"><button class="fh-link" onclick="rememberRegular(\''+esc(r.key)+'\',true)">✓ Yes, it\'s regular</button> · <button class="fh-link" onclick="rememberRegular(\''+esc(r.key)+'\',false)">✕ Not regular</button></p>')).join('');
+      +(typeof acctPlanNewRegularButtons==='function'?acctPlanNewRegularButtons(r):'')+(r.confirmed?'':'<p class="tiny ck-why"><button class="fh-link" onclick="rememberRegular(\''+esc(r.key)+'\',true)">✓ Yes, it\'s regular</button> · <button class="fh-link" onclick="rememberRegular(\''+esc(r.key)+'\',false)">✕ Not regular</button></p>')).join('');
   }else if(step==='allocate'&&coachMindful()){
     const m=coachMindfulPlan();
     if(m.withheld)body=coachBox('watch',coachTag('fact')+' Held back',['Your balances are not confirmed up to date, so this week\'s money is not worked out. A guess could be wrong.','Sync, or check the balances, then come back to this step.'])+'<button class="btn ghost" onclick="coachDo(\'sync\')">🔄 Sync now</button>';

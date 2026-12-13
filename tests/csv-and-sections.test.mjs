@@ -537,3 +537,11 @@ test('a newer bank file replaces the older one for every day it covers; "in the 
   assert.equal(all[0].ex.other.length, 0);
   assert.equal(all[0].ex.add.length, 2);
 });
+
+test('side by side: "‹ Back to the check" calls functions the page can reach', () => {
+  const src = readFileSync(new URL('../finance/csv-check.js', import.meta.url), 'utf8');
+  assert.match(src, /csvMultiPaint\(\)':'csvPaint\(\)'\)\+'">‹ Back to the check/);
+  assert.match(src, /csvMultiPaint:multiPaint/);
+  assert.match(src, /csvPaint:paint/);
+  assert.doesNotMatch(src, /'multiPaint\(\)'|'paint\(\)'/, 'inner functions are not reachable from onclick');
+});
