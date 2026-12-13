@@ -265,6 +265,8 @@
     <iframe id="f-brain" title="Brain: journal and toolbox"></iframe>
     <iframe id="f-health" title="Health"></iframe>
     <iframe id="f-focus" title="Focus and time blocks"></iframe>
+    <iframe id="f-occasions" title="Celebrations: birthdays, Christmas and Easter"></iframe>
+    <iframe id="f-travel" title="Travel"></iframe>
   </div>
 
   <nav aria-label="Life Hub sections">
@@ -290,6 +292,9 @@
     <button id="b-finance" onclick="show('finance')"><span class="ico">💰</span><span>Finance</span><span class="count-badge" data-fin-count hidden>0</span></button>
     <button id="b-admin" class="sec" onclick="show('admin')"><span class="ico">📋</span><span>Life Admin</span></button>
     <button id="b-wish" class="sec" onclick="show('wish')"><span class="ico">🛍️</span><span>Wishlist</span></button>
+    <span class="nav-label">Celebrations &amp; trips</span>
+    <button id="b-occasions" class="sec" onclick="show('occasions')"><span class="ico">🎉</span><span>Celebrations</span></button>
+    <button id="b-travel" class="sec" onclick="show('travel')"><span class="ico">✈️</span><span>Travel</span></button>
     <span class="nav-label">Me</span>
     <button id="b-brain" class="sec" onclick="show('brain')"><span class="ico">🧠</span><span>Brain</span></button>
     <button id="b-health" class="sec" onclick="show('health')"><span class="ico">❤️</span><span>Health</span></button>
@@ -352,6 +357,11 @@
       <button class="tile" data-keep="1" onclick="showFromMore('wish')"><span class="ico">🛍️</span>Wishlist</button>
       <button class="tile" data-k="admin" data-home="lifeMoney" onclick="showFromMore('admin')"><span class="ico">📋</span>Life Admin</button>
     </div>
+    <h2>Celebrations &amp; trips</h2>
+    <div class="tiles" id="lifeFun">
+      <button class="tile" data-keep="1" onclick="showFromMore('occasions')"><span class="ico">🎉</span>Celebrations</button>
+      <button class="tile" data-keep="1" onclick="showFromMore('travel')"><span class="ico">✈️</span>Travel</button>
+    </div>
     <h2>Just for me</h2>
     <div class="tiles" id="lifeMe">
       <button class="tile" data-keep="1" onclick="showFromMore('brain')"><span class="ico">🧠</span>Brain</button>
@@ -390,9 +400,9 @@
   </div>
 
 <script>
-  const SRC = { copilot:'./copilot/index.html', hub:'./hub/index.html', quest:'./quest/index.html', course:'./course/index.html', kitchen:'./kitchen/index.html', recipes:'./recipes/index.html', home:'./home/index.html', admin:'./admin/index.html', plan:'./plan/index.html', tasks:'./task-engine/index.html', reading:'./reading/index.html', beauty:'./beauty/index.html', kids:'./kids/index.html', wardrobe:'./wardrobe/index.html', family:'./family/index.html', finance:'./finance/index.html', overview:'./overview/index.html', board:'./board/index.html', plants:'./plants/index.html', wish:'./wish/index.html', brain:'./brain/index.html', health:'./health/index.html', focus:'./focus/index.html' };
+  const SRC = { copilot:'./copilot/index.html', hub:'./hub/index.html', quest:'./quest/index.html', course:'./course/index.html', kitchen:'./kitchen/index.html', recipes:'./recipes/index.html', home:'./home/index.html', admin:'./admin/index.html', plan:'./plan/index.html', tasks:'./task-engine/index.html', reading:'./reading/index.html', beauty:'./beauty/index.html', kids:'./kids/index.html', wardrobe:'./wardrobe/index.html', family:'./family/index.html', finance:'./finance/index.html', overview:'./overview/index.html', board:'./board/index.html', plants:'./plants/index.html', wish:'./wish/index.html', brain:'./brain/index.html', health:'./health/index.html', focus:'./focus/index.html' , occasions:'./occasions/index.html', travel:'./travel/index.html' };
   const BUTTONS = { copilot:'b-copilot' };
-  const MOBILE_SECTIONS = new Set(['hub','plan','tasks','course','quest','kitchen','recipes','home','admin','reading','beauty','kids','wardrobe','family','finance','overview','board','plants','wish','brain','health','focus']);
+  const MOBILE_SECTIONS = new Set(['hub','plan','tasks','course','quest','kitchen','recipes','home','admin','reading','beauty','kids','wardrobe','family','finance','overview','board','plants','wish','brain','health','focus','occasions','travel']);
 
   /* ---- Where am I, and Back ----
      Every section change is one step in the browser's history, so the phone's back gesture, the browser's back
@@ -400,7 +410,7 @@
   const PLACE_NAMES = {
     'cp:today':'☀️ Today','cp:now':'🎯 Now','cp:inbox':'📥 Inbox','cp:guides':'🧭 Plan guides','cp:shutdown':'🌙 Shutdown',
     'cp:ideas':'💡 Idea Vault','cp:etsy':'🛍️ Etsy Studio','cp:notes':'🗒️ Notes','cp:settings':'⚙️ Settings',
-    plants:'🪴 Plants',wish:'🛍️ Wishlist',brain:'🧠 Brain',health:'❤️ Health',focus:'⏱️ Focus',overview:'📊 Overview',board:'🖥️ Family board',hub:'🎛️ Old Command Centre',plan:'🗓️ My Planner',tasks:'✅ Tasks',kitchen:'🍳 Kitchen',recipes:'📖 Recipes',home:'🏠 Old Home page',admin:'📋 Life Admin',
+    plants:'🪴 Plants',occasions:'🎉 Celebrations',travel:'✈️ Travel',wish:'🛍️ Wishlist',brain:'🧠 Brain',health:'❤️ Health',focus:'⏱️ Focus',overview:'📊 Overview',board:'🖥️ Family board',hub:'🎛️ Old Command Centre',plan:'🗓️ My Planner',tasks:'✅ Tasks',kitchen:'🍳 Kitchen',recipes:'📖 Recipes',home:'🏠 Old Home page',admin:'📋 Life Admin',
     kids:'🧒 Kids',family:'👨‍👩‍👧‍👦 Family',course:'🎓 Brain course',quest:'🌙 Quests',reading:'📚 Books',beauty:'💄 Beauty',wardrobe:'👗 Wardrobe',finance:'💰 Finance'
   };
   /* Pages that belong together: the menu shows one door, and the strip shows the pages inside it. */

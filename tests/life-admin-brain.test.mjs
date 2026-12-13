@@ -83,7 +83,7 @@ test('Life Hub strip and menu: shortcuts always there, grouped pages, every sect
   for (const id of ['f-overview', 'f-board', 'b-overview', 'navMe', 'navMeBtn']) assert.match(html, new RegExp(`id="${id}"`));
   assert.match(html, /function goPlanDate\(iso\)/); assert.match(html, /function goAdminItem\(id\)/);
   const nav = html.slice(html.indexOf('<nav aria-label'), html.indexOf('</nav>'));
-  assert.deepEqual([...nav.matchAll(/class="nav-label">([^<]+)</g)].map(m => m[1]), ['My day', 'Plan', 'Home &amp; family', 'Money &amp; paperwork', 'Me', 'Old pages']);
+  assert.deepEqual([...nav.matchAll(/class="nav-label">([^<]+)</g)].map(m => m[1]), ['My day', 'Plan', 'Home &amp; family', 'Money &amp; paperwork', 'Celebrations &amp; trips', 'Me', 'Old pages']);
   const sw = read('sw.js'); for (const f of ['./admin/core.mjs', './admin/plus.mjs', './overview/index.html', './overview/core.mjs']) assert.ok(sw.includes(`'${f}'`), f);
 });
 
