@@ -446,6 +446,20 @@
   a.status=status;a.reason=String(reason||'');a.updated=today;return a;
  }
  /* Open actions to revisit. If the evidence already answers it, the coach says so instead of asking. */
+ /* For Home: no repeats (two actions about the same category become one, keeping the one with live progress),
+    stale "set a realistic Miscellaneous limit" advice becomes "sort them first", at most max. */
+ function homeActions(list,cats,max){
+  const names=(cats||[]).filter(c=>c&&c.n&&String(c.n).length>=4).map(c=>({id:c.id,n:String(c.n).toLowerCase()}));
+  const topic=a=>{if(a.check&&a.check.cat)return 'cat:'+a.check.cat;const t=String(a.text||'').toLowerCase();const hit=names.filter(c=>t.includes(c.n)).sort((x,y)=>y.n.length-x.n.length)[0];return hit?'cat:'+hit.id:'text:'+t.trim();};
+  const out=[],by=new Map();
+  for(const a of list||[]){
+   const k=topic(a),ex=by.get(k);
+   if(ex){ex.ids.push(a.id);ex.seen=(ex.seen||1)+(a.seen||1);if(a.check&&!ex.check){ex.text=a.text;ex.check=a.check;ex.verdict=a.verdict;ex.primary=a.id;}continue;}
+   const x={...a,ids:[a.id],primary:a.id,topic:k};by.set(k,x);out.push(x);
+  }
+  out.forEach(x=>{if(x.topic==='cat:other'){x.fix='misc';if(/realistic limit of about/i.test(x.text||''))x.text='Miscellaneous has been over budget two months running. Sort the payments in it first: many are probably in the wrong place.';}});
+  return {items:out.slice(0,max||3),total:out.length};
+ }
  function followUps(st,evidence){
   return st.actions.filter(OPEN).map(a=>{
    let verdict=null;
@@ -608,6 +622,6 @@
  }
 
  return{limitAdvice,archiveReview,reviewOf,anytimeDue,tidyActions,openActions,buildWeekPlan,planOf,savePlan,tickPlanItem,updatePlanItem,addPlanItem,removePlanItem,planProgress,planImpact,overDetail,NOTE_TAGS,addNote,notesFor,noteMark,available,storeKey,emptyState,reviewsDue,planSession,STEPS,start,confirm,skip,back,pause,finish,findDuplicates,dataCheck,position,incomeCheck,protect,allocate,savingsSuggestions,
-  ESSENTIAL,MARKS,leaks,pickLeak,markRaised,mark,weeklyTotals,realityCheck,goalImpact,message,addAction,setStatus,missAction,followUps,actionReview,rateAction,RATINGS,dataGate,DATA_GATE,actionTopic,weeklyWins,isCalm,CALM,reminder,reminded,aud,
+  ESSENTIAL,MARKS,leaks,pickLeak,markRaised,mark,weeklyTotals,realityCheck,goalImpact,message,addAction,setStatus,missAction,followUps,homeActions,actionReview,rateAction,RATINGS,dataGate,DATA_GATE,actionTopic,weeklyWins,isCalm,CALM,reminder,reminded,aud,
   defaultPrefs,setPrefs,copilotNote,payWindow,expectedPays,receivedPays,protectPlan,weekReview,monthReview,lastDayOfMonth,prevMonth};
 });

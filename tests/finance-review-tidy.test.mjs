@@ -45,7 +45,7 @@ test('a review can be done any time, using this week or last month',()=>{
 
 test('Home shows open actions with Done and Drop, and More has Past reviews and Do a review now, Jaimi only',()=>{
  const home=readFileSync(new URL('../finance/home-redesign.js',import.meta.url),'utf8'),glue=readFileSync(new URL('../finance/phase-glue.js',import.meta.url),'utf8'),ui=readFileSync(new URL('../finance/coach-ui.js',import.meta.url),'utf8');
- assert.match(home,/coachActionDone\(.*home/);assert.match(home,/coachActionDropOpen\(/);
+ assert.match(home,/coachActButtons\(ids,'home'/);assert.match(ui,/coachActionDropOpen\(ids\[0\]/);assert.match(ui,/coachActionSet\(id,'completed'/);
  for(const a of ['actions','reviews','reviewnow'])assert.match(home,new RegExp("a:'"+a+"'\\}"),a+' is in More for Jaimi only');
  assert.match(glue,/reviews:'coachReviewsOpen'/);assert.ok(glue.indexOf('out.actions=')>glue.indexOf('}else{'),'only set in the owner branch');
  assert.match(ui,/coachArchive\(st,s\)/);assert.match(ui,/function coachPrint/);assert.doesNotMatch(ui,/prompt\('Why are you dropping/);

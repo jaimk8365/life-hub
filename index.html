@@ -67,10 +67,11 @@
   .crumb-quick button.fin-money b{font:800 13px 'Hanken Grotesk',system-ui,sans-serif}
   .crumb-quick button.fin-money span:not(.count-badge){display:none!important}
   .crumb-quick .count-badge{position:absolute;top:-6px;right:-6px}
+  .morepanel .tiles button.tile{position:relative}.morepanel .tiles .count-badge{position:absolute;top:6px;right:6px}
   .crumb-quick button .count-badge:not([hidden]){display:inline-flex}
   /* inside Finance on a phone the top bar also carries 🏡 Life, so the shortcut goes back to a plain 💰 (the dot stays) */
   @media (max-width:759px){ body.in-finance .crumb-quick button.fin-money{width:36px;padding:0;background:var(--card);border-color:var(--line)} body.in-finance .crumb-quick button.fin-money b{display:none} }
-  #b-finance{position:relative}
+  #b-finance,#b-occasions,#b-travel{position:relative}
   .crumb-quick button:focus-visible,.crumb-sub button:focus-visible{outline:2px solid var(--coral);outline-offset:2px}
   @media (min-width:1080px){ .crumb-quick button{width:auto;padding:0 11px} .crumb-quick button span{display:inline} }
   @media (max-width:479px){ .crumb-back span{display:none} .crumb-back{padding:0 11px 0 9px} }
@@ -293,8 +294,8 @@
     <button id="b-admin" class="sec" onclick="show('admin')"><span class="ico">📋</span><span>Life Admin</span></button>
     <button id="b-wish" class="sec" onclick="show('wish')"><span class="ico">🛍️</span><span>Wishlist</span></button>
     <span class="nav-label">Celebrations &amp; trips</span>
-    <button id="b-occasions" class="sec" onclick="show('occasions')"><span class="ico">🎉</span><span>Celebrations</span></button>
-    <button id="b-travel" class="sec" onclick="show('travel')"><span class="ico">✈️</span><span>Travel</span></button>
+    <button id="b-occasions" class="sec" onclick="show('occasions')"><span class="ico">🎉</span><span>Celebrations</span><span class="count-badge" data-occ-count hidden>0</span></button>
+    <button id="b-travel" class="sec" onclick="show('travel')"><span class="ico">✈️</span><span>Travel</span><span class="count-badge" data-trip-count hidden>0</span></button>
     <span class="nav-label">Me</span>
     <button id="b-brain" class="sec" onclick="show('brain')"><span class="ico">🧠</span><span>Brain</span></button>
     <button id="b-health" class="sec" onclick="show('health')"><span class="ico">❤️</span><span>Health</span></button>
@@ -359,8 +360,8 @@
     </div>
     <h2>Celebrations &amp; trips</h2>
     <div class="tiles" id="lifeFun">
-      <button class="tile" data-keep="1" onclick="showFromMore('occasions')"><span class="ico">🎉</span>Celebrations</button>
-      <button class="tile" data-keep="1" onclick="showFromMore('travel')"><span class="ico">✈️</span>Travel</button>
+      <button class="tile" data-keep="1" onclick="showFromMore('occasions')"><span class="ico">🎉</span>Celebrations<span class="count-badge" data-occ-count hidden>0</span></button>
+      <button class="tile" data-keep="1" onclick="showFromMore('travel')"><span class="ico">✈️</span>Travel<span class="count-badge" data-trip-count hidden>0</span></button>
     </div>
     <h2>Just for me</h2>
     <div class="tiles" id="lifeMe">
@@ -894,6 +895,20 @@
     let tries=0;const t=setInterval(()=>{tries++;try{const w=document.getElementById('f-finance').contentWindow;if(w&&typeof w.acctPlanOpen==='function'){clearInterval(t);w.acctPlanOpen();}}catch(e){}if(tries>40)clearInterval(t);},250);
   }
   window.addEventListener('storage',event=>{if(!event.key||event.key==='fin_glance_v1'||event.key==='hub_key')refreshMoneyGlance();});
+  /* Payments from Finance waiting to be sorted in Celebrations (Christmas, Easter) and Travel: a count on their menu buttons. */
+  function refreshAllocBadges(){
+    try{
+      const rd=k=>{try{return JSON.parse(localStorage.getItem(k)||'null');}catch(e){return null;}},on=!!localStorage.getItem('hub_key');
+      const occ=(rd('occ_fin_v1')||{}).items||[],S=rd('occ_v1')||{},done=new Set();
+      ['christmas','easter'].forEach(k=>Object.values(S[k]||{}).forEach(ev=>{Object.keys(ev.finAlloc||{}).forEach(x=>done.add(k+':'+x));(ev.finSkip||[]).forEach(x=>done.add(k+':'+x));}));
+      const nOcc=on?occ.filter(x=>!done.has(x.kind+':'+x.id)).length:0;
+      const trips=((rd('trip_v1')||{}).trips)||[],tdone=new Set();trips.forEach(t=>{(t.payments||[]).forEach(p=>p.finId&&tdone.add(t.id+':'+p.finId));(t.finSkip||[]).forEach(x=>tdone.add(t.id+':'+x));});
+      const nTrip=on?((rd('trip_fin_v1')||{}).items||[]).filter(x=>trips.some(t=>String(t.id)===String(x.tripId))&&!tdone.has(x.tripId+':'+x.id)).length:0;
+      document.querySelectorAll('[data-occ-count]').forEach(b=>{b.textContent=String(Math.min(nOcc,99));b.hidden=!nOcc;b.title=nOcc?nOcc+' payments from Finance to sort':'';});
+      document.querySelectorAll('[data-trip-count]').forEach(b=>{b.textContent=String(Math.min(nTrip,99));b.hidden=!nTrip;b.title=nTrip?nTrip+' payments from Finance to sort':'';});
+    }catch(e){}
+  }
+  window.addEventListener('storage',event=>{if(!event.key||/^(occ_|trip_)/.test(event.key)||event.key==='hub_key')refreshAllocBadges();});
   window.addEventListener('message',event=>{
     if(event.origin!==location.origin)return;
     const tasks=document.getElementById('f-tasks');
@@ -921,6 +936,7 @@
   window.setInterval(refreshInboxBadge,60000);
   refreshInboxBadge();
   refreshMoneyGlance();
+  refreshAllocBadges();
   let keySequence='';
   let keyTimer=0;
   document.addEventListener('keydown',event=>{

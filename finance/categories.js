@@ -104,6 +104,27 @@
   const nextRules=rules==null?rules:JSON.parse(JSON.stringify(rules).split('"'+from+'"').join('"'+to+'"'));
   return {funds:nextFunds,txns:nextTx,budget:nextBudget,catBudget:nextCatBudget,rules:nextRules,moved,removed:{...drop,mergedInto:keepId}};
  }
- const api={EXTRA,EMOJI,fundCats,loanCats,loanKind,loanSort,sync,makeCustom,setNote,GROUPS,DEFAULT_GROUP,groupOf,grouped,optionsHtml,fundDupes,mergeFunds};
+ /* Your own name or emoji for any category (built-in ones too). names: {id: {n, e}}. Changes the list in place. */
+ function applyNames(cats,names){(cats||[]).forEach(c=>{const x=names&&names[c.id];if(!x)return;if(x.n&&String(x.n).trim())c.n=String(x.n).trim().slice(0,40);if(x.e)c.e=String(x.e).slice(0,4);});return cats;}
+ /* Delete a category: its payments, budget lines and shop rules move to another one first. Pure: returns new data. */
+ function reassign({txns,budget,rules},from,to){
+  if(!from||!to||from===to)return null;let moved=0;
+  const nextTx=(txns||[]).map(t=>{if(t.cat!==from)return t;moved++;return {...t,cat:to,categoryOverride:t.pocketsmithId?true:t.categoryOverride};});
+  const nextBudget=(budget||[]).map(s=>({...s,items:(s.items||[]).map(i=>i.category===from?{...i,category:to}:i)}));
+  const nextRules=rules==null?rules:JSON.parse(JSON.stringify(rules).split('"'+from+'"').join('"'+to+'"'));
+  return {txns:nextTx,budget:nextBudget,rules:nextRules,moved};
+ }
+ /* Categories linked to Christmas, Easter or a trip: their payments go to that section to be allocated there.
+    links: {catId: {kind:'christmas'|'easter'|'trip', id?, name?}}. Returns what each section reads (only these fields). */
+ function linkedPayments(txns,cats,links,accts,since){
+  const out={occ:[],trip:[]},name=id=>{const c=(cats||[]).find(x=>x.id===id);return c?((c.e?c.e+' ':'')+c.n):id;},acct=id=>{const a=(accts||[]).find(x=>x.id===id);return a?a.name:id;};
+  (txns||[]).forEach(t=>{
+   const l=t&&!t.deleted&&links&&links[t.cat];if(!l||!/^\d{4}-\d{2}-\d{2}$/.test(t.date||'')||!Number.isFinite(+t.amount)||!+t.amount||(since&&t.date<since))return;
+   const it={id:String(t.id),date:t.date,amount:Math.round(+t.amount*100)/100,note:String(t.userNote||t.note||'').slice(0,80),cat:t.cat,catName:name(t.cat),acct:acct(t.acct)};
+   if(l.kind==='trip'&&l.id)out.trip.push({...it,tripId:String(l.id)});else if(l.kind==='christmas'||l.kind==='easter')out.occ.push({...it,kind:l.kind});
+  });
+  const by=(a,b)=>a.date.localeCompare(b.date)||a.id.localeCompare(b.id);out.occ.sort(by);out.trip.sort(by);return out;
+ }
+ const api={EXTRA,EMOJI,fundCats,loanCats,loanKind,loanSort,sync,makeCustom,setNote,GROUPS,DEFAULT_GROUP,groupOf,grouped,optionsHtml,fundDupes,mergeFunds,applyNames,reassign,linkedPayments};
  if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.FinCats=api;
 })(typeof window!=='undefined'?window:globalThis);

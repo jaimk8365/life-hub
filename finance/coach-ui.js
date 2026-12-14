@@ -611,15 +611,32 @@ function coachActionDropOpen(id,where){
 }
 function coachActionDropSave(id,where,why){
   why=why||($('ck_drop_why')&&$('ck_drop_why').value||'').trim();if(!why){toastMsg('Tap a reason or type one.');return;}
-  if(coachActionSet(id,'dismissed',why))toastMsg('Dropped. Reason kept.');
+  if(coachActionSet(id,'dismissed',why)){(window._coachAlso||[]).forEach(x=>coachActionSet(x,'dismissed',why));toastMsg('Dropped. Reason kept.');}window._coachAlso=[];
   if(where==='home'){closeSheet();try{render();}catch(e){}return;}coachActionBack(where);
 }
+/* One simple row of buttons for an action (ids: the action plus any repeats merged into it). */
+const coachIsCheckinDay=()=>{try{return new Date(todayISO()+'T00:00:00').getDay()===3||!!coachState().session;}catch(e){return false;}};
+function coachActButtons(ids,where,cls){
+  const j=esc(ids.join(','));cls=cls||'ck';
+  return '<div class="ck-act-row"><button type="button" class="'+cls+'-done" onclick="coachActsDo(\''+j+'\',\'done\',\''+where+'\')">✅ Did it</button><button type="button" class="'+cls+'-drop" onclick="coachActsDo(\''+j+'\',\'again\',\''+where+'\')">🔁 Try again</button><button type="button" class="'+cls+'-drop" onclick="coachActsDo(\''+j+'\',\'drop\',\''+where+'\')">✕ Not for me</button></div>';
+}
+function coachActsDo(list,kind,where){
+  const ids=String(list).split(',').filter(Boolean);if(!ids.length)return;
+  if(kind==='drop'){window._coachAlso=ids.slice(1);coachActionDropOpen(ids[0],where);return;}
+  if(kind==='done'){ids.forEach(id=>coachActionSet(id,'completed',''));toastMsg('Done ✓ Nice work');if(where==='home'){try{render();}catch(e){}return;}coachActionBack(where);return;}
+  const st=coachState();ids.forEach(id=>{try{FinCoach.missAction(st,id,todayISO());}catch(e){}});coachSave(st);toastMsg('Fresh start from today ✓');
+  if(where==='home'){closeSheet();try{render();}catch(e){}return;}coachActionBack(where);
+}
+/* Compact "How did it go?": only on Wednesday check-in day, so it is not on screen all week. */
+function coachRateLine(id,where,r){
+  if(!r||!coachIsCheckinDay())return '';
+  return '<div class="ck-rv-mini"><span>How did it go?</span>'+[['good','😀'],['part','😐'],['no','😟']].map(x=>'<button type="button" class="ck-rv-btn'+(r.rating&&r.rating.v===x[0]?' on':'')+'" title="'+esc(FinCoach.RATINGS[x[0]])+'" aria-label="'+esc(FinCoach.RATINGS[x[0]])+'" onclick="coachActionRate(\''+esc(r.id||id)+'\',\''+x[0]+'\',\''+esc(where||'')+'\')">'+x[1]+'</button>').join('')+'</div>';
+}
 function coachActionRow(a,where){
-  const r=a.reviewId?FinCoach.reviewOf(coachState(),a.reviewId):null;
-  return '<div class="ck-act"><div class="ck-act-t">'+esc(a.text)+'<small>'+esc(coachActionSince(a))+(a.seen>1?' · came up '+a.seen+' times':'')+(a.verdict==='kept'?' · ✅ on track':a.verdict==='missed'?' · ⚠️ not yet':'')+'</small>'
+  const r=a.reviewId?FinCoach.reviewOf(coachState(),a.reviewId):null,rv=coachActionReviewFor(a,coachState());
+  return '<div class="ck-act ck-act-v2"><div class="ck-act-t">'+esc(a.text)+'<small>'+esc((rv&&rv.line)||coachActionSince(a))+(a.seen>1?' · came up '+a.seen+' times':'')+(a.verdict==='kept'?' · ✅ on track':a.verdict==='missed'?' · ⚠️ not yet':'')+'</small>'
    +(r?'<button class="fh-link" onclick="coachReviewView(\''+esc(r.id)+'\')">From your '+esc(r.title)+' on '+esc(FinDates.short(r.on))+' ›</button>':'')+'</div>'
-   +'<div class="ck-act-b"><button class="ck-done" onclick="coachActionDone(\''+esc(a.id)+'\',\''+where+'\')">✓ Done</button><button class="ck-drop" onclick="coachActionMissed(\''+esc(a.id)+'\',\''+where+'\')">↻ Missed it</button><button class="ck-drop" onclick="coachActionDropOpen(\''+esc(a.id)+'\',\''+where+'\')">Drop</button></div>'
-   +coachReviewBlock(a.id,where,coachActionReviewFor(a,coachState()))+'</div>';
+   +coachActButtons([a.id],where,'ck')+coachRateLine(a.id,where,rv)+'</div>';
 }
 /* A small "How is it going?" check under each action: the facts we have, plus one tap for how it feels. */
 function coachReviewBlock(id,where,r){
@@ -646,7 +663,8 @@ function coachWinsHome(){
 }
 function coachActionsHome(){
   try{if(!coachOn())return null;const st=coachState(),ev=coachEvidence(),open=FinCoach.followUps(st,ev);if(!open.length)return null;
-    return{count:open.length,items:open.slice(0,FinCoach.isCalm(st)?FinCoach.CALM.homeActions:3).map(a=>({id:a.id,text:a.text,since:a.created?FinDates.short(a.created):'',sinceText:coachActionSince(a),seen:a.seen||1,verdict:a.verdict||null,rv:coachActionReviewFor(a,st,ev),review:a.reviewId&&FinCoach.reviewOf(st,a.reviewId)?a.reviewId:null}))};}catch(e){return null;}
+    const tidy=FinCoach.homeActions(open,typeof CATS!=='undefined'?CATS:[],FinCoach.isCalm(st)?FinCoach.CALM.homeActions:3);
+    return{count:tidy.total,items:tidy.items.map(a=>({id:a.primary,ids:a.ids,fix:a.fix||null,text:a.text,since:a.created?FinDates.short(a.created):'',sinceText:coachActionSince(a),seen:a.seen||1,verdict:a.verdict||null,rv:coachActionReviewFor(a,st,ev),review:a.reviewId&&FinCoach.reviewOf(st,a.reviewId)?a.reviewId:null}))};}catch(e){return null;}
 }
 function coachActionsOpen(){
   const st=coachState(),open=FinCoach.followUps(st,coachEvidence()),done=st.actions.filter(a=>a.status==='completed'||a.status==='dismissed').slice(0,8);
@@ -721,3 +739,8 @@ function coachPrint(id){
   const done=()=>{document.body.classList.remove('ck-printing');window.removeEventListener('afterprint',done);};
   window.addEventListener('afterprint',done);setTimeout(()=>{try{window.print();}catch(e){toastMsg('Printing is not available here. Use Share › Print.');}setTimeout(done,1500);},50);
 }
+
+window.coachActsDo=coachActsDo;window.coachActButtons=coachActButtons;window.coachRateLine=coachRateLine;
+(function(){if(typeof document==='undefined'||document.getElementById('ck-v2-css'))return;const st=document.createElement('style');st.id='ck-v2-css';
+st.textContent='.ck-act-row{display:grid;grid-template-columns:1.2fr 1fr 1fr;gap:6px;margin-top:8px}.ck-act-row button{font:inherit;font-size:13.5px;font-weight:700;padding:9px 6px;border-radius:12px;cursor:pointer;border:1px solid rgba(21,56,77,.15);background:#fff;color:inherit}.ck-act-row button:first-child{background:#3a73aa;color:#fff;border-color:#3a73aa}.ck-act-v2,.fh-act-v2{display:block!important}.ck-rv-mini{display:flex;align-items:center;gap:6px;margin-top:8px;font-size:13px;font-weight:600}.ck-rv-mini .ck-rv-btn{padding:4px 10px;font-size:18px;border-radius:999px}';
+(document.head||document.documentElement).appendChild(st);})();

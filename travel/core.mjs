@@ -164,3 +164,22 @@ export function accentFrom(px) {
   const k = 0.72, h = v => Math.max(0, Math.min(255, Math.round(v / n * k))).toString(16).padStart(2, '0');
   return '#' + h(r) + h(g) + h(b);
 }
+
+/* ---------- payments from Finance (categories linked to this trip) ---------- */
+export function finPending(items, trip) {
+  const done = new Set((trip.payments || []).map(p => p.finId).filter(Boolean).concat(trip.finSkip || []));
+  return (items || []).filter(x => x && String(x.tripId) === String(trip.id) && !done.has(String(x.id)));
+}
+/* The budget line a payment most likely belongs to: the most words in common with its description or category. */
+export function guessLine(item, budget) {
+  const words = s => new Set(String(s || '').toLowerCase().split(/[^a-z]+/).filter(w => w.length >= 4));
+  const w = words(item.note + ' ' + (item.catName || ''));
+  let best = '', score = 0;
+  for (const b of budget || []) { let n = 0; for (const x of words(b.cat + ' ' + (b.notes || ''))) if (w.has(x)) n++; if (n > score) { score = n; best = b.cat; } }
+  return best;
+}
+/* Payments already logged by hand that may be this one: same amount, within 10 days, not linked yet. */
+export function sameAsLogged(item, trip) {
+  const amt = Math.round(-(+item.amount || 0) * 100);
+  return (trip.payments || []).filter(p => !p.finId && Math.round(num(p.amount) * 100) === amt && (!/^\d{4}/.test(p.date || '') || Math.abs(daysBetween(p.date, item.date)) <= 10));
+}

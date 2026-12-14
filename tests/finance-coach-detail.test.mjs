@@ -46,6 +46,7 @@ test('an action you missed stays: a fresh start from today, the misses counted, 
   assert.throws(() => FC.missAction(st, a.id, '2026-12-23'), /already finished/);
   const ui = readFileSync(new URL('../finance/coach-ui.js', import.meta.url), 'utf8'), home = readFileSync(new URL('../finance/home-redesign.js', import.meta.url), 'utf8');
   assert.match(ui, /↻ I just missed it: keep it, fresh start from today/);
-  assert.match(ui, /↻ Missed it<\/button>/);
-  assert.match(home, /coachActionMissed\(/);
+  assert.match(ui, /🔁 Try again<\/button>/);
+  assert.match(ui, /FinCoach\.missAction\(st,id/);
+  assert.match(home, /coachActButtons\(/);
 });

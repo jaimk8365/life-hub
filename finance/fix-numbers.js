@@ -128,7 +128,7 @@
   const n=+o.unchecked||0,m=+o.misc||0,k=+o.conflicts||0;
   all.push(n===0?{key:'unchecked',tone:'good',text:'Every payment the app sorted for you has been checked.'}:{key:'unchecked',tone:n>=20?'bad':'warn',text:n+(n===1?' payment was':' payments were')+' sorted by the app and not checked by you yet. Spending totals may be in the wrong place.',fix:'sortcheck',count:n});
   all.push(m===0?{key:'misc',tone:'good',text:'Nothing is sitting in Miscellaneous.'}:{key:'misc',tone:m>=10?'bad':'warn',text:m+(m===1?' payment is':' payments are')+' in Miscellaneous, so budgets and leaks cannot see them.',fix:'misc',count:m});
-  all.push(k===0?{key:'conflicts',tone:'good',text:'No records were changed on two devices at once.'}:{key:'conflicts',tone:'warn',text:k+(k===1?' record was':' records were')+' changed on two devices. Both versions are kept until you choose.',fix:'conflicts',count:k});
+  all.push(k===0?{key:'conflicts',tone:'good',text:'No records were changed on two devices at once.'}:{key:'conflicts',tone:'warn',text:k+(k===1?' record was':' records were')+' changed on two devices. I have picked which copy to keep for each: tap to check and use them.',fix:'conflicts',count:k});
   // lastSync undefined = the bank feed is not set up on this device: per-account bank-balance ages cover freshness instead
   if(o.lastSync===undefined){}
   else if(!o.lastSync)all.push({key:'feed',tone:'warn',text:'The bank feed has not synced on this device yet.',fix:'sync'});
@@ -186,7 +186,16 @@
   const d=new Date(Date.parse(start+'T12:00:00Z')-dayMs).toISOString().slice(0,10);
   return {start,openDate:d,accounts,remove,keep};
  }
- return {booksStartPlan,guideSteps,shopKey,shopName,miscGroups,recategorise,markOneOff,addRule,removeRule,applyRules,gap,doubleUps,oneSided,startFreshRow,gapWords,money,balanceOn,statementCheck,trustReport};
+ /* A hint for a payment the app could not place: money to one of your own accounts, or spending money. */
+ function moneyHint(note,accts,own){
+  const s=' '+String(note||'').toLowerCase().replace(/[^a-z0-9]+/g,' ')+' ';
+  for(const a of accts||[]){if(!a||a.deleted||a.id===own)continue;const n=String(a.name||'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();if(n.length>=4&&s.includes(' '+n+' '))return {cat:'transfer',level:'sure',why:'It names your '+a.name+' account, so it is money moving between your own accounts'};}
+  if(/ (transfer|tfr|xfer) (to|from) /.test(s))return {cat:'transfer',level:'probably',why:'It says transfer'};
+  const m=s.match(/ ([a-z]) spendings? /);
+  if(m||/ spendings? | pocket money | allowance /.test(s))return {cat:'personal',level:'probably',why:'It looks like spending money paid to a personal account'+(m?' ('+m[1].toUpperCase()+' Spendings)':'')};
+  return null;
+ }
+ return {moneyHint,booksStartPlan,guideSteps,shopKey,shopName,miscGroups,recategorise,markOneOff,addRule,removeRule,applyRules,gap,doubleUps,oneSided,startFreshRow,gapWords,money,balanceOn,statementCheck,trustReport};
 });
 
 /* ---------- Screens (Jaimi's Finance page only) ---------- */
@@ -254,7 +263,7 @@ function trustFix(kind,acct){
  if(kind==='match'){if(acct)fixAcctOpen(acct);else fixMatchOpen();return;}
  if(kind==='sortcheck'){if(typeof sortCheckOpen==='function')sortCheckOpen();return;}
  if(kind==='misc'){fixMiscOpen();return;}
- if(kind==='conflicts'){if(typeof openDataReview==='function')openDataReview();return;}
+ if(kind==='conflicts'){if(typeof syncAdviceOpen==='function')syncAdviceOpen();else if(typeof openDataReview==='function')openDataReview();return;}
  if(kind==='statement'){trustStatementOpen(acct);return;}
 }
 function trustRow(c){
@@ -409,19 +418,44 @@ function fixMiscOpen(range){
  const r=fixRangeDates(),m=FinFix.miscGroups(TXNS,r.from,r.to),opts=fixCatOptions(),chip=(k,l)=>'<button class="fx-chip'+(_fixRange===k?' on':'')+'" onclick="fixMiscOpen(\''+k+'\')">'+l+'</button>';
  const group=(g,i)=>'<details class="fx-group"'+(i<3?' open':'')+'><summary><span class="fx-shop">'+esc(g.name)+'</span><span class="fx-amt">'+FinFix.money(g.total)+'</span><span class="fx-count">'+g.count+(g.count===1?' payment':' payments')+'</span></summary>'
   +'<div class="fx-rows">'+g.txns.map(t=>'<label class="fx-row"><input type="checkbox" checked data-fx-group="'+i+'" value="'+esc(t.id)+'"><span>'+esc(fixDay(t.date))+' · '+esc(acctById(t.acct)?.name||t.acct)+'<small>'+esc(t.note||'')+'</small>'+(t.userNote?'<small class="fx-unote">📝 '+esc(t.userNote)+'</small>':'')+'</span><b>'+FinFix.money(-t.amount)+'</b><button type="button" class="fx-notebtn" aria-label="'+(t.userNote?'Edit note':'Add a note')+'" onclick="event.preventDefault();fixNoteOpen(\''+esc(t.id)+'\')">📝</button></label>').join('')+'</div>'
-  +'<div class="fx-pick"><label>Where does this belong?<select id="fx_cat_'+i+'" onchange="if(this.value===\'__new\')catNewShow(\'fx'+i+'\')"><option value="">Choose…</option>'+opts+'<option value="__new">＋ New category…</option><option value="__oneoff">Leave as a one-off</option></select></label><div class="cn-host" id="cn_fx'+i+'"></div>'
+  +(window._fixSugLine?window._fixSugLine(i):'')+'<div class="fx-pick"><label>Where does this belong?<select id="fx_cat_'+i+'" onchange="if(this.value===\'__new\')catNewShow(\'fx'+i+'\')"><option value="">Choose…</option>'+opts+'<option value="__new">＋ New category…</option><option value="__oneoff">Leave as a one-off</option></select></label><div class="cn-host" id="cn_fx'+i+'"></div>'
   +'<label class="fx-remember"><input type="checkbox" id="fx_rule_'+i+'" checked> Always put '+esc(g.name)+' here</label>'
   +'<button class="btn dark" onclick="fixMiscSave('+i+')">Save</button></div></details>';
- window._fixGroups=m.groups;
+ window._fixSugLine=i=>{const x=sug[i];if(!x)return '<p class="fx-small" style="margin:4px 0 0">💡 Not sure what this is. Tap 📝 to note what it was, then choose.</p>';return '<p class="fx-sugg" style="margin:6px 0 0;background:var(--t-good,#e3f4ea);border-radius:10px;padding:8px 10px;font-size:13px">💡 Looks like <b>'+esc((catOf(x.cat)||{}).e||'')+' '+esc((catOf(x.cat)||{}).n||x.cat)+'</b>. '+esc(x.why)+'.</p>';};
+ window._fixGroups=m.groups;const sug=fixMiscSuggest(m.groups);window._fixSug=sug;const nSug=sug.filter(Boolean).length;
  $('sheet').innerHTML='<button class="close" onclick="closeSheet()">✕</button><button class="fx-back" onclick="fixOpen()">‹ Fix my numbers</button><h2>Sort out Miscellaneous</h2>'+(typeof catManagerOpen==='function'?'<button class="fx-back" onclick="catManagerOpen()">📂 Categories & sections · add or move one</button>':'')
   +'<p>The bank feed puts anything it does not recognise here. Tap a shop, tick the payments, and choose where they belong.</p>'
   +'<div class="fx-chips">'+chip('week','Last week')+chip('month','4 weeks')+chip('quarter','3 months')+'</div>'
   +'<p class="fx-sum"><b>'+FinFix.money(m.total)+'</b> in '+m.count+(m.count===1?' payment':' payments')+' · '+esc(r.label)+'</p>'
+  +(nSug>1?'<button class="btn dark" style="display:block;width:100%;margin:8px 0" onclick="fixMiscAcceptAll()">✨ Use all '+nSug+' suggestions</button>':'')
   +(m.groups.length?m.groups.map(group).join(''):'<p class="fx-done">✅ Nothing left in Miscellaneous for this time.</p>')
   +fixRulesBlock();
  openSheet();
+ sug.forEach((x,i)=>{const el=$('fx_cat_'+i);if(x&&el){el.value=x.cat;if(el.value!==x.cat)sug[i]=null;}});
 }
 window.fixMiscOpen=fixMiscOpen;
+/* Best guess for each shop in Miscellaneous: your rules and past choices, known shops, then own-account and spending-money hints. */
+function fixMiscSuggest(groups){
+ const ids=new Set((typeof CATS!=='undefined'?CATS:[]).map(c=>c.id));
+ const ctx={rules:new Map(fixRules().map(r=>[r.key,r.cat])),learned:(typeof FinSort!=='undefined'?FinSort.learn(TXNS):new Map()),cats:ids};
+ return (groups||[]).map(g=>{
+  const t=g.txns[0];if(!t)return null;
+  let x=typeof FinSort!=='undefined'?FinSort.guess(t,ctx):null;
+  if(!x||x.level==='unsure')x=FinFix.moneyHint(t.note,typeof ACCTS!=='undefined'?ACCTS:[],t.acct);
+  return x&&x.cat&&x.cat!=='other'&&ids.has(x.cat)?{cat:x.cat,level:x.level,why:x.why}:null;
+ });
+}
+window.fixMiscSuggest=fixMiscSuggest;
+async function fixMiscAcceptAll(){
+ const groups=window._fixGroups||[],sug=window._fixSug||[];let rules=fixRules(),next=TXNS.slice(),n=0;const at=fixNow(),before=TXNS.slice();
+ groups.forEach((g,i)=>{const x=sug[i];if(!x)return;const ids=[...document.querySelectorAll('input[data-fx-group="'+i+'"]:checked')].map(el=>el.value);if(!ids.length)return;next=FinFix.recategorise(next,ids,x.cat,at);rules=FinFix.addRule(rules,g.key,x.cat,g.name,at);n+=ids.length;});
+ if(!n){toastMsg('Nothing to sort');return;}
+ TXNS.length=0;next.forEach(t=>TXNS.push(t));
+ try{await fixSaveTxns({[K_CAT_RULES]:rules});}catch(e){TXNS.length=0;before.forEach(t=>TXNS.push(t));toastMsg('Could not save. Nothing changed.');return;}
+ const extra=await finApplyCatRules();toastMsg('Sorted '+n+' ✓'+(extra?' (+'+extra+' older ones)':''));
+ if(typeof render==='function')render();fixMiscOpen();
+}
+window.fixMiscAcceptAll=fixMiscAcceptAll;
 function fixRulesBlock(){
  const rules=fixRules();if(!rules.length)return '';
  return '<details class="fx-group"><summary><span class="fx-shop">Shops I have taught it ('+rules.length+')</span></summary><div class="fx-rows">'+rules.map(r=>'<div class="fx-row"><span>'+esc(r.name)+'<small>Goes to '+esc(catOf(r.cat)?.n||r.cat)+'</small></span><button class="fh-link" onclick="fixRuleForget(\''+esc(r.key).replace(/'/g,'&#39;')+'\')">Forget</button></div>').join('')+'</div></details>';

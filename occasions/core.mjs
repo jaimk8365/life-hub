@@ -144,3 +144,17 @@ export function newOccasion(kind, year, uid, from) {
   }
   return ev;
 }
+
+/* ---------- payments from Finance (categories linked to Christmas or Easter) ---------- */
+/* items: [{id,date,amount,note,kind}] from Finance. The ones for this occasion and year not yet sorted (allocated or "not this"). */
+export function finPending(items, ev, kind, year) {
+  const done = new Set(Object.keys((ev && ev.finAlloc) || {}).concat((ev && ev.finSkip) || []));
+  return (items || []).filter(x => x && x.kind === kind && currentYear(kind, x.date) === +year && !done.has(String(x.id)));
+}
+/* What a payment adds to spending: money out is positive, a refund takes it back. */
+export const spendOf = item => Math.round(-(+item.amount || 0) * 100) / 100;
+/* A short gift name from a bank description ("V4074 24/11 KMART GYMPIE 123" → "Kmart Gympie"). */
+export function shortName(note) {
+  const s = String(note || '').replace(/\b(V\d{4}|EFTPOS|POS|VISA|DEBIT|PURCHASE|CARD)\b/gi, ' ').replace(/\b\d{1,2}\/\d{1,2}\b/g, ' ').replace(/\b\d{3,}\b/g, ' ').replace(/\s+/g, ' ').trim();
+  return s ? s.toLowerCase().replace(/\b[a-z]/g, c => c.toUpperCase()).slice(0, 40) : 'Gift';
+}

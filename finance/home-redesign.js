@@ -26,7 +26,7 @@
  /* ---------- navigation ---------- */
  const SECTIONS=[
   {id:'today',label:'Today',colour:'sea',items:[{t:'Overview',e:'🏠',v:'today',m:1},{t:'Money check-in',e:'🧭',a:'checkin'},{t:'Fix my numbers',e:'🧰',a:'fixnumbers'},{t:'This week\'s plan',e:'📋',a:'plan'},{t:'Your actions',e:'✅',a:'actions'},{t:'Past reviews',e:'🗂️',a:'reviews'},{t:'Do a review now',e:'⏱️',a:'reviewnow'},{t:'Money reminders',e:'🔔',a:'reminders'},{t:'Needs a look',e:'🔔',v:'insights'},{t:'Receipts and bills',e:'📥',a:'files'},{t:'Money health',e:'❤️',a:'coach'},{t:'Daily wins',e:'🏆',a:'quests'}]},
-  {id:'spending',label:'Spending',colour:'coral',items:[{t:'Accounts',e:'🏦',v:'accounts'},{t:'Where money goes',e:'🗺️',v:'money-map'},{t:'Budget',e:'⛽',v:'budget'},{t:'Expenses',e:'🧾',v:'expenses'},{t:'Categories & sections',e:'📂',a:'categories'}]},
+  {id:'spending',label:'Spending',colour:'coral',items:[{t:'Accounts',e:'🏦',v:'accounts'},{t:'Where money goes',e:'🗺️',v:'money-map'},{t:'Budget',e:'⛽',v:'budget'},{t:'Expenses',e:'🧾',v:'expenses'},{t:'Categories: add, edit, delete, link',e:'📂',a:'categories'}]},
   {id:'planning',label:'Planning ahead',colour:'sun',items:[{t:'Can I afford this?',e:'🛒',a:'afford'},{t:'Money plan · every dollar a job',e:'🧭',a:'moneyplan'},{t:'Income',e:'💵',v:'income'},{t:'Bills',e:'📄',v:'bills'},{t:'Wishlist',e:'🎁',v:'save',s:'wishlist'},{t:'Auto-sort transfers',e:'🤖',a:'autopilot'},{t:'Transfers between my accounts',e:'🔄',a:'moves'},{t:'Fit in a new cost',e:'🔀',a:'swap'},{t:'Coming up (priorities)',e:'⭐',a:'comingup'}]},
   {id:'growing',label:'Growing',colour:'mint',items:[{t:'Shared goals',e:'🎯',v:'save',s:'sharedgoals',m:1},{t:'Kids\' goals',e:'🧒',v:'save',s:'goals'},{t:'Sinking funds',e:'🪙',v:'save',s:'funds',m:1},{t:'Pinned goals',e:'📌',a:'pins'},{t:'Investing',e:'📈',v:'save',s:'invest'},{t:'Debts',e:'💳',v:'debts'}]},
   {id:'admin',label:'Admin',colour:'sky',items:[{t:'Tax',e:'🧮',v:'tax'},{t:'Money guide',e:'📖',a:'guide',m:1},{t:'Search accounts',e:'🔍',a:'search'},{t:'Update by hand',e:'📸',a:'manual'},{t:'My shop',e:'🛍️',a:'shop'}]}
@@ -126,9 +126,11 @@ function feedHtml(f){
  function actionsCard(a){
   if(!a||!a.items||!a.items.length)return '';
   return '<section class="fh-plan fh-acts" aria-label="Your actions"><div class="fh-pl-top"><div class="fh-coach-h">✅ Your actions</div><span class="fh-pl-n">'+a.count+' open</span></div>'
-   +a.items.map(x=>'<div class="fh-act"><div class="fh-act-t">'+esc(x.text)+'<small>'+(x.sinceText?esc(x.sinceText):x.since?'Since '+esc(x.since):'')+(x.seen>1?' · came up '+x.seen+' times':'')+(x.verdict==='kept'?' · ✅ on track':x.verdict==='missed'?' · ⚠️ not yet':'')+'</small>'
-     +(x.review?'<button type="button" class="fh-link" onclick="coachReviewView(\''+esc(x.review)+'\')">Why? See the review ›</button>':'')+'</div>'
-     +'<div class="fh-act-b"><button type="button" class="fh-act-done" onclick="coachActionDone(\''+esc(x.id)+'\',\'home\')">✓ Done</button><button type="button" class="fh-act-drop" onclick="coachActionMissed(\''+esc(x.id)+'\',\'home\')">↻ Missed it</button><button type="button" class="fh-act-drop" onclick="coachActionDropOpen(\''+esc(x.id)+'\',\'home\')">Drop</button></div>'+(typeof coachReviewBlock==='function'&&x.rv?coachReviewBlock(x.id,'home',x.rv):'')+'</div>').join('')
+   +'<p class="fh-act-what" style="margin:2px 0 6px;font-size:13px;opacity:.75">Small money habits from your check-ins. Tick them off, or try again from today.</p>'
+   +a.items.map(x=>{const ids=x.ids||[x.id],line=(x.rv&&x.rv.line)||x.sinceText||(x.since?'Since '+x.since:'');
+     return '<div class="fh-act fh-act-v2"><div class="fh-act-t">'+esc(x.text)+(x.verdict==='kept'?' ✅':x.verdict==='missed'?' ⚠️':'')+(line?'<small>'+esc(line)+'</small>':'')
+     +(x.fix==='misc'?'<button type="button" class="fh-link" onclick="fixMiscOpen&&fixMiscOpen()">Sort Miscellaneous ›</button>':x.review?'<button type="button" class="fh-link" onclick="coachReviewView(\''+esc(x.review)+'\')">Why? See the review ›</button>':'')+'</div>'
+     +(typeof coachActButtons==='function'?coachActButtons(ids,'home','fh-act'):'')+(typeof coachRateLine==='function'&&x.rv?coachRateLine(x.id,'home',x.rv):'')+'</div>';}).join('')
    +'<button type="button" class="fh-link" onclick="FinHome.act(\'actions\')">'+(a.count>a.items.length?'See all '+a.count+' actions ›':'Past reviews and finished actions ›')+'</button></section>';
  }
  function fixCard(f,t){

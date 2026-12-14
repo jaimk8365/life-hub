@@ -204,6 +204,11 @@ function overridePatch(s){
   const neu="    else if(t.pocketsmithId){next.categoryOverride=true;next.noteOverride=true;\n      // your own date, amount or account stays yours: the next bank sync does not put the feed's back\n      if(next.date!==t.date)next.dateOverride=true;if(+next.amount!==+t.amount)next.amountOverride=true;if(next.acct!==t.acct)next.acctOverride=true;}\n";
   return once(s,old,neu,'edit overrides');
 }
+/* 14 Dec 2026: Buy now pay later & loans tracker, and "changed on two devices" picks. */
+function debtSyncPatch(s){
+  const ps='<script src="../partner-sync.js"></script>';
+  return once(s,ps,'<script src="../finance/debt-plans.js?v=20261214"></script>\n<script src="../finance/sync-advice.js?v=20261214"></script>\n'+ps,'debt and sync scripts');
+}
 export function patchPhasesFinance(source){
   let s=source;
   s=phase3(s);
@@ -229,5 +234,6 @@ export function patchPhasesFinance(source){
   s=prioPatch(s);
   s=planPatch(s);
   s=overridePatch(s);
+  s=debtSyncPatch(s);
   return bump(s);
 }
