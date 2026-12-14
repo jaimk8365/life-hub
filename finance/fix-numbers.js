@@ -39,13 +39,15 @@
   return {txns:out,changed};
  }
  /* Bank balance minus what the app adds up to on the same day. Positive: the app is missing money coming in (or has extra spending). */
- function gap(acct,txns){
+ /* A split payment is one bank line: its parts are joined back for bank checks. */
+ const bankView=ts=>(ts||[]).filter(t=>!t||t.src!=='split').map(t=>t&&t.splitTotal!=null&&!t.deleted?{...t,amount:t.splitTotal}:t);
+ function gap(acct,txns){txns=bankView(txns);
   const sb=acct&&acct.sourceBalance;if(!sb||!Number.isFinite(+sb.amount)||!sb.date)return null;
   const app=round((+acct.openBal||0)+(txns||[]).filter(t=>live(t)&&t.acct===acct.id&&t.date<=sb.date).reduce((s,t)=>s+(+t.amount||0),0));
   return {bank:round(sb.amount),app,date:sb.date,difference:round(sb.amount-app)};
  }
  /* Same account, same day, same amount, where one copy came from the bank feed and the other was added another way. */
- function doubleUps(txns,acctId){
+ function doubleUps(txns,acctId){txns=bankView(txns);
   const rows=(txns||[]).filter(t=>live(t)&&t.acct===acctId&&t.src!=='balance-adjustment'&&cents(t.amount)!==0);
   const by=new Map();for(const t of rows){const k=t.date+'|'+cents(t.amount);if(!by.has(k))by.set(k,[]);by.get(k).push(t);}
   const pairs=[];
@@ -57,7 +59,7 @@
   return pairs.sort((a,b)=>b.keep.date.localeCompare(a.keep.date));
  }
  /* Transfers in or out of this account with no matching record in another account. */
- function oneSided(txns,acctId,pairedIds){
+ function oneSided(txns,acctId,pairedIds){txns=bankView(txns);
   const paired=new Set((pairedIds||[]).map(String));
   return (txns||[]).filter(t=>live(t)&&t.acct===acctId&&t.src!=='balance-adjustment'&&(t.cat==='transfer'||/^loan_.+_repay$/.test(String(t.cat||''))||/transfer/i.test(t.note||''))&&!paired.has(String(t.id))).sort((a,b)=>b.date.localeCompare(a.date));
  }
@@ -417,7 +419,7 @@ function fixMiscOpen(range){
  if(range)_fixRange=range;
  const r=fixRangeDates(),m=FinFix.miscGroups(TXNS,r.from,r.to),opts=fixCatOptions(),chip=(k,l)=>'<button class="fx-chip'+(_fixRange===k?' on':'')+'" onclick="fixMiscOpen(\''+k+'\')">'+l+'</button>';
  const group=(g,i)=>'<details class="fx-group"'+(i<3?' open':'')+'><summary><span class="fx-shop">'+esc(g.name)+'</span><span class="fx-amt">'+FinFix.money(g.total)+'</span><span class="fx-count">'+g.count+(g.count===1?' payment':' payments')+'</span></summary>'
-  +'<div class="fx-rows">'+g.txns.map(t=>'<label class="fx-row"><input type="checkbox" checked data-fx-group="'+i+'" value="'+esc(t.id)+'"><span>'+esc(fixDay(t.date))+' · '+esc(acctById(t.acct)?.name||t.acct)+'<small>'+esc(t.note||'')+'</small>'+(t.userNote?'<small class="fx-unote">📝 '+esc(t.userNote)+'</small>':'')+'</span><b>'+FinFix.money(-t.amount)+'</b><button type="button" class="fx-notebtn" aria-label="'+(t.userNote?'Edit note':'Add a note')+'" onclick="event.preventDefault();fixNoteOpen(\''+esc(t.id)+'\')">📝</button></label>').join('')+'</div>'
+  +'<div class="fx-rows">'+g.txns.map(t=>'<label class="fx-row"><input type="checkbox" checked data-fx-group="'+i+'" value="'+esc(t.id)+'"><span>'+esc(fixDay(t.date))+' · '+esc(acctById(t.acct)?.name||t.acct)+'<small>'+esc(t.note||'')+'</small>'+(t.userNote?'<small class="fx-unote">📝 '+esc(t.userNote)+'</small>':'')+'</span><b>'+FinFix.money(-t.amount)+'</b><button type="button" class="fx-notebtn" title="Split this payment" onclick="event.preventDefault();typeof splitOpen===\'function\'&&splitOpen(\''+esc(t.id)+'\')">✂️</button><button type="button" class="fx-notebtn" aria-label="'+(t.userNote?'Edit note':'Add a note')+'" onclick="event.preventDefault();fixNoteOpen(\''+esc(t.id)+'\')">📝</button></label>').join('')+'</div>'
   +(window._fixSugLine?window._fixSugLine(i):'')+'<div class="fx-pick"><label>Where does this belong?<select id="fx_cat_'+i+'" onchange="if(this.value===\'__new\')catNewShow(\'fx'+i+'\')"><option value="">Choose…</option>'+opts+'<option value="__new">＋ New category…</option><option value="__oneoff">Leave as a one-off</option></select></label><div class="cn-host" id="cn_fx'+i+'"></div>'
   +'<label class="fx-remember"><input type="checkbox" id="fx_rule_'+i+'" checked> Always put '+esc(g.name)+' here</label>'
   +'<button class="btn dark" onclick="fixMiscSave('+i+')">Save</button></div></details>';

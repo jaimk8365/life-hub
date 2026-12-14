@@ -108,6 +108,8 @@
   if(dupes.length)h+='<div class="cs-sec">Doubled up</div>'+dupes.map(list=>{const keep=list[0];return list.slice(1).map(d=>'<div class="cs-dupe"><p><b>'+e((keep.emoji||'🪙')+' '+keep.name)+'</b> is here twice ('+(typeof AUD0==='function'?AUD0(+keep.saved||0)+' and '+AUD0(+d.saved||0):'')+' saved). Merge them? Payments, saved money and budget lines all move to one.</p><button class="btn dark" onclick="catMergeFunds(\''+e(keep.id)+'\',\''+e(d.id)+'\')">Merge into one</button></div>').join('');}).join('');
   const L=links(),lp=lifeChanges();
   if(lp.length)h+='<div class="cs-dupe" style="border-style:solid"><p><b>✨ Celebrations, holidays & Luna</b><br>Neat sections for 🎉 Christmas, Easter and birthdays (Thea and Levi each get their own), ✈️ holidays and trips, and 🐕 Luna. Each is linked to its tracker. Money you put aside stays in Allocated money.</p><button class="btn" onclick="catLifeSetup()">✨ Set it up ('+lp.length+' change'+(lp.length===1?'':'s')+')</button></div>';
+  const fc=fundCatChanges();
+  if(fc.length)h+='<div class="cs-dupe" style="border-style:solid"><p><b>🧾 Spending categories for your funds</b><br>'+fc.length+' sinking fund'+(fc.length===1?' has':'s have')+' no spending category to pay its bills from.</p><button class="btn" onclick="catFundCats()">✨ Make them</button></div>';
   const cd=FinCats.catDupes(cats()).filter(l=>l.some(c=>String(c.id).startsWith('custom_')));
   if(cd.length)h+='<div class="cs-sec">Same name twice</div>'+cd.map(l=>{const keep=l.find(c=>!String(c.id).startsWith('custom_'))||l[0];return l.filter(c=>c!==keep&&String(c.id).startsWith('custom_')).map(d=>'<div class="cs-dupe"><p><b>'+e((d.e||'')+' '+d.n)+'</b> and <b>'+e((keep.e||'')+' '+keep.n)+'</b> look the same. Merge them? Its payments and budget lines move to '+e(keep.n)+'.</p><button class="btn dark" onclick="catMergeSame(\''+e(keep.id)+'\',\''+e(d.id)+'\')">Merge into one</button></div>').join('');}).join('');
   h+='<p class="fx-small" style="margin:6px 2px 0">Tap a category to rename it, change its emoji, link it, or delete it.</p>';
@@ -160,7 +162,7 @@
    r.plan.forEach(x=>{if(x.make)out.push(x);else{const c=cats().find(y=>y.id===x.use);if(!c)return;if(FinCats.groupOf(c,ov)!==x.g||(x.link&&!sameLink(L[x.use],x.link))||(x.rename&&!(N[x.use]&&N[x.use].n)))out.push(x);}});
    r.funds.forEach(f=>out.push(f));return out;}catch(_){return [];}
  }
- async function lifeSetup(){
+ async function lifeSetup(silent){
   const r=FinCats.lifePlan({cats:cats(),links:links(),trips:trips()}),L=links(),ov=overrides(),N=names(),F=fshow(),made=[],moved=[];
   const before=CUSTOM_CATS.slice();
   r.plan.forEach(x=>{
@@ -171,9 +173,9 @@
    if(x.use)moved.push(x.n);
   });
   r.funds.forEach(f=>{delete L[f.fund];F[f.fund]=f.show;});
-  if(!confirm('Set up Celebrations, Holidays & trips and Luna?\n\n'+(made.length?'New: '+made.join(', ')+'\n':'')+(moved.length?'Moved and linked: '+moved.join(', ')+'\n':'')+(r.funds.length?'\nMoney put aside ('+r.funds.length+' fund'+(r.funds.length===1?'':'s')+') shows in its tracker instead of counting as spending.':'')+'\n\nNothing is deleted. You can change any of it later.')){CUSTOM_CATS.length=0;before.forEach(c=>CUSTOM_CATS.push(c));return;}
+  if(silent!==true&&!confirm('Set up Celebrations, Holidays & trips and Luna?\n\n'+(made.length?'New: '+made.join(', ')+'\n':'')+(moved.length?'Moved and linked: '+moved.join(', ')+'\n':'')+(r.funds.length?'\nMoney put aside ('+r.funds.length+' fund'+(r.funds.length===1?'':'s')+') shows in its tracker instead of counting as spending.':'')+'\n\nNothing is deleted. You can change any of it later.')){CUSTOM_CATS.length=0;before.forEach(c=>CUSTOM_CATS.push(c));return;}
   try{await saveAtomic({[K_CUSTOM_CATS]:CUSTOM_CATS,[K_GROUPS]:ov,[K_LINKS]:L,[K_NAMES]:N,[K_FSHOW]:F});}catch(_){CUSTOM_CATS.length=0;before.forEach(c=>CUSTOM_CATS.push(c));toastMsg('Could not save. Nothing changed.');return;}
-  FinCats.sync(CATS,CUSTOM_CATS,typeof FUNDS!=='undefined'?FUNDS:[]);publishLinked(true);toastMsg('All set up ✓');try{render();}catch(_){}open();
+  FinCats.sync(CATS,CUSTOM_CATS,typeof FUNDS!=='undefined'?FUNDS:[]);publishLinked(true);if(silent===true){try{save('fin_life_setup_auto_v1',true);toastMsg('🎉 Christmas, Easter and birthday categories are ready (More → Categories)');render();}catch(_){}return;}toastMsg('All set up ✓');try{render();}catch(_){}open();
  }
  /* Two categories with the same name: payments, budget lines and rules move to the one you keep; your own copy goes. */
  async function mergeSame(keepId,dropId){
@@ -255,6 +257,21 @@
  const installPub=()=>{try{const orig=window.render;if(typeof orig==='function'&&!orig._cl){const w=function(){const out=orig.apply(this,arguments);publishLinked();return out;};w._cl=true;Object.keys(orig).forEach(k=>{try{w[k]=orig[k];}catch(_){}});window.render=w;}}catch(_){}publishLinked();};
  // render() is defined further down the page, so wait for the page before wrapping it.
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',installPub);else setTimeout(installPub,0);
- Object.assign(window,{catLifeSetup:lifeSetup,catMergeSame:mergeSame,catFundShow:fshow,catEditOpen:editOpen,catEditSave:editSave,catDelete:del,catQuickLinks:quickLinks,catPublishLinked:publishLinked});
+ /* A spending category for every sinking fund, remembered as a pair (fin_fund_spend_v1: fundId → category). */
+ const K_FPAIR='fin_fund_spend_v1',fpairs=()=>{try{return load(K_FPAIR,{})||{};}catch(_){return {};}};
+ function fundCatChanges(){try{return FinCats.fundSpendPlan(typeof FUNDS!=='undefined'?FUNDS:[],cats(),fpairs());}catch(_){return [];}}
+ async function fundCatsSetup(silent){
+  const plan=fundCatChanges();if(!plan.length){if(silent!==true)toastMsg('Every fund already has a spending category');return;}
+  const before=CUSTOM_CATS.slice(),P=fpairs(),ov=overrides(),made=[],used=[];
+  plan.forEach(x=>{let id=x.use;if(x.make){const m=FinCats.makeCustom(x.make.n,x.make.e,CATS);if(!m)return;if(m.exists)id=m.exists.id;else{m.g=x.make.g;CUSTOM_CATS.push(m);ov[m.id]=x.make.g;id=m.id;made.push(m.e+' '+m.n);}}else used.push(x.n);P[x.fund]=id;});
+  if(silent!==true&&!confirm('Give every sinking fund a spending category?\n\n'+(made.length?'New: '+made.join(', ')+'\n':'')+(used.length?'Already have: '+used.join(', '):'')))return;
+  try{await saveAtomic({[K_CUSTOM_CATS]:CUSTOM_CATS,[K_GROUPS]:ov,[K_FPAIR]:P});}catch(_){CUSTOM_CATS.length=0;before.forEach(c=>CUSTOM_CATS.push(c));toastMsg('Could not save. Nothing changed.');return;}
+  FinCats.sync(CATS,CUSTOM_CATS,typeof FUNDS!=='undefined'?FUNDS:[]);try{save('fin_fund_cats_auto_v1',true);}catch(_){}
+  toastMsg('🧾 '+(made.length?made.length+' spending categor'+(made.length===1?'y':'ies')+' made for your funds':'Funds paired with their spending categories')+' ✓');try{render();}catch(_){}if(silent!==true)open();
+ }
+ setTimeout(()=>{try{if(!/\/finance\//.test(location.pathname)||load('fin_fund_cats_auto_v1',false))return;fundCatsSetup(true);}catch(_){}},4500);
+ /* Once, by itself: the Celebrations, Holidays & trips and Luna categories (Jaimi asked for them; nothing is deleted). */
+ setTimeout(()=>{try{if(!/\/finance\//.test(location.pathname)||load('fin_life_setup_auto_v1',false))return;if(lifeChanges().length)lifeSetup(true);else save('fin_life_setup_auto_v1',true);}catch(_){}},3000);
+ Object.assign(window,{catFundCats:fundCatsSetup,catFundPairs:fpairs,catLifeSetup:lifeSetup,catMergeSame:mergeSame,catFundShow:fshow,catEditOpen:editOpen,catEditSave:editSave,catDelete:del,catQuickLinks:quickLinks,catPublishLinked:publishLinked});
  Object.assign(window,{catManagerOpen:open,catSetGroup:setGroup,catAddSave:addSave,catMergeFunds:mergeFunds,catRegroupSelect:regroupSelect});
 })();

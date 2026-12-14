@@ -45,7 +45,10 @@
   return starts.length===1?{date:first,balance:r2(+starts[0].balance-(+starts[0].amount))}:null;
  }
  const rowKey=r=>[r.date,cents(r.amount),String(r.note||'').trim()].join('|');
+ /* A split payment is one bank line: its parts are joined back for checking against the bank. */
+ const bankView=ts=>(ts||[]).filter(t=>!t||t.src!=='split').map(t=>t&&t.splitTotal!=null&&!t.deleted?{...t,amount:t.splitTotal}:t);
  function run({rows=[],txns=[],acct,from,to,openBal=0,start=null,accepted=null}){
+  txns=bankView(txns);
   if(!acct)throw Error('Choose an account.');
   if(!from||!to||from>to)throw Error('Choose the dates to check (from must be on or before to).');
   // Only the dates the CSV actually covers: a payment the file cannot show is not "missing from the bank".

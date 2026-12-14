@@ -219,6 +219,16 @@ function fundLedgerPatch(s){
   const bk='<script src="../finance/buckets.js?v=20261215"></script>';
   return once(s,bk,'<script src="../finance/fund-ledger.js?v=20261215"></script>\n'+bk,'fund ledger script');
 }
+/* 15 Dec 2026: find a payment, receipts on payments, save to trackers or Life Admin. */
+function txnSearchPatch(s){
+  const fl='<script src="../finance/fund-ledger.js?v=20261215"></script>';
+  return once(s,fl,'<script src="../finance/txn-search.js?v=20261215"></script>\n'+fl,'txn search script');
+}
+/* 15 Dec 2026: split a payment; investing and super trackers. */
+function splitInvestPatch(s){
+  const ts='<script src="../finance/txn-search.js?v=20261215"></script>';
+  return once(s,ts,'<script src="../finance/split.js?v=20261215"></script>\n<script src="../finance/investing.js?v=20261215"></script>\n'+ts,'split and investing scripts');
+}
 export function patchPhasesFinance(source){
   let s=source;
   s=phase3(s);
@@ -247,5 +257,7 @@ export function patchPhasesFinance(source){
   s=debtSyncPatch(s);
   s=bucketsPatch(s);
   s=fundLedgerPatch(s);
+  s=txnSearchPatch(s);
+  s=splitInvestPatch(s);
   return bump(s);
 }

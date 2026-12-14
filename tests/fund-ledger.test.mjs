@@ -36,7 +36,7 @@ test('wiring: script loaded and cached; J Ubank rename and J & M funds; trackers
   assert.ok(p.includes('fund-ledger.js')&&sw.includes('./finance/fund-ledger.js'));
   assert.match(fl,/a\.name='J Ubank'/);assert.match(fl,/owner:'J'/);assert.match(fl,/owner:'M'/);
   const cs=readFileSync(new URL('../finance/cat-sections.js',import.meta.url),'utf8');assert.match(cs,/class="cat-pen"/);assert.match(cs,/function catPopup/);
-  const ix=readFileSync(new URL('../index.html',import.meta.url),'utf8');assert.match(ix,/function lhNewWindow/);assert.match(ix,/WIN_ACTS=\{cats:'catManagerOpen'/);assert.match(ix,/lh_fin_commit/);
+  const ix=readFileSync(new URL('../index.html',import.meta.url),'utf8');assert.match(ix,/function lhNewWindow/);assert.match(ix,/WIN_ACTS=\{[^}]*cats:'catManagerOpen'/);assert.match(ix,/lh_fin_commit/);
   const C=require('../finance/categories.js');const fs=C.fundShow([{id:'a',name:'Christmas',saved:100,annual:2600,due:'2027-01-01',dips:[{date:'2026-12-10',amt:40}]}],{fund_a:{kind:'christmas'}},X.alertOf,'2026-12-15');
   assert.equal(fs[0].dipped,40);assert.ok(fs[0].alert&&/Not enough/.test(fs[0].alert.msg));
 });

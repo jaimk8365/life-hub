@@ -73,6 +73,7 @@
   {id:'celebrate',n:'Celebrations',e:'🎉'},
   {id:'trips',n:'Holidays & trips',e:'✈️'},
   {id:'luna',n:'Luna',e:'🐕'},
+  {id:'invest',n:'Investing',e:'📈'},
   {id:'allocated',n:'Allocated money (funds & savings)',e:'🐖'},
   {id:'transfers',n:'Internal transfers & income',e:'🔄'},
   {id:'other',n:'Other',e:'🧾'}
@@ -148,6 +149,10 @@
   (trips||[]).forEach(t=>{const w=String(t.name||'').split(/\s+/).find(x=>x.length>=4&&!/^(trip|family|holiday|\d+)$/i.test(x))||t.name;want(w+' trip',t.emoji||'✈️','trips',new RegExp(String(w).replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'i'),{kind:'trip',id:String(t.id),name:t.name});});
   want('Camping','⛺','trips',/camp/i,null);
   want('Holidays · other','🧳','trips',/^(travel|holiday|holidays|holidays · other)$/i,null);
+  want('Household & cleaning','🧽','essentials',/household|cleaning/i,null);
+  want('Investing · Thea','🌸','invest',/invest.*thea/i,null);
+  want('Investing · Levi','🦖','invest',/invest.*levi/i,null);
+  want('Investing · us','💑','invest',/invest.*(us|ours|family)\b/i,null);
   want('Luna food','🦴','luna',/luna.*food|dog food/i,{kind:'luna'});
   want('Luna vet & medicine','🩺','luna',/luna.*(vet|med)|^vet/i,{kind:'luna'});
   const pets=spend.find(c=>c.id==='pets');if(pets&&!taken.has('pets'))plan.push({use:'pets',n:pets.n,g:'luna',link:{kind:'luna'},rename:'Luna · other'});
@@ -155,8 +160,23 @@
   const funds=[];Object.keys(links).forEach(id=>{const c=cats.find(x=>x.id===id);if(c&&(c.fund!=null||String(id).startsWith('fund_')))funds.push({fund:id,show:links[id]});});
   return {plan,funds};
  }
+ /* Every sinking fund (money put aside) gets a spending category to pay its bills from: an existing one with the
+    same name or words (Vehicle rego → Rego), or a new one in the right section. Spending money (J, M) is left out. */
+ const FUND_SECTION=[[/christmas|easter|birthday|gift|party/i,'celebrate'],[/holiday|travel|trip|bali|camp/i,'trips'],[/luna|dog|pet|vet/i,'luna'],[/rego|insurance|rates|council|health|dental|braces|extras|subscription|union|registration/i,'fixed'],[/car|vehicle|house|home|maintenance|repair|kids|school|clothes|medical/i,'essentials']];
+ function fundSpendPlan(funds,cats,pairs){
+  const out=[],spend=(cats||[]).filter(c=>c&&c.fund==null&&!String(c.id).startsWith('fund_')&&!c.loan&&!c.debt&&!['other','income','transfer','refund','cash','savings'].includes(c.id));
+  const words=n=>norm(n).split(' ').filter(w=>w.length>=3&&!/^(the|and|for)$/.test(w)&&!/^(fund|money|expenses?|costs?|maintenance)$/.test(w));
+  (funds||[]).forEach(f=>{
+   if(!f||f.archived||f.kind==='spend'||!f.name)return;if(pairs&&pairs[f.id]&&spend.some(c=>c.id===pairs[f.id]))return;
+   const n=String(f.name).replace(/\s*\(fund\)\s*$/i,'').trim(),k=norm(n);
+   let hit=spend.find(c=>norm(c.n)===k)||spend.find(c=>{const w=words(c.n);return w.length&&words(n).some(x=>w.includes(x));});
+   if(hit)out.push({fund:f.id,use:hit.id,n:hit.n});
+   else{const g=(FUND_SECTION.find(([re])=>re.test(n))||[0,'lifestyle'])[1];out.push({fund:f.id,make:{n,e:f.emoji||'🧾',g}});}
+  });
+  return out;
+ }
  /* Money put aside for a tracker: { fundCatId: {kind, id?, person?} } → [{kind, tripId?, person?, name, saved, target}] */
  function fundShow(funds,show,alertFn,today){const out=[];(funds||[]).forEach(f=>{const s=show&&show['fund_'+f.id];if(!s||f.archived)return;let al=null;try{al=alertFn?alertFn(f,today):null;}catch(_){}const dipped=Math.round((f.dips||[]).filter(d=>!today||(Date.parse(today)-Date.parse(d.date))/864e5<=60).reduce((x,d)=>x+(+d.amt||0),0)*100)/100;out.push({kind:s.kind,tripId:s.kind==='trip'?String(s.id||''):undefined,person:s.kind==='birthday'?String(s.person||'*'):undefined,name:f.name,emoji:f.emoji||'🐖',saved:Math.round((+f.saved||0)*100)/100,target:Math.round((+f.annual||+f.target||0)*100)/100,due:f.due||null,dipped,alert:al&&(al.short||al.late)?{msg:al.msg,tip:al.tip}:null});});return out;}
- const api={EXTRA,EMOJI,fundCats,loanCats,loanKind,loanSort,sync,makeCustom,setNote,GROUPS,DEFAULT_GROUP,groupOf,grouped,optionsHtml,fundDupes,mergeFunds,applyNames,reassign,linkedPayments,catDupes,lifePlan,fundShow,norm};
+ const api={EXTRA,EMOJI,fundCats,loanCats,loanKind,loanSort,sync,makeCustom,setNote,GROUPS,DEFAULT_GROUP,groupOf,grouped,optionsHtml,fundDupes,mergeFunds,applyNames,reassign,linkedPayments,catDupes,lifePlan,fundShow,norm,fundSpendPlan};
  if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.FinCats=api;
 })(typeof window!=='undefined'?window:globalThis);
