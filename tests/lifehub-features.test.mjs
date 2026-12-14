@@ -392,7 +392,7 @@ test('Matthew finance has shared budget controls in source and encrypted output'
   assert.match(html,/Budget Review/);
   assert.match(html,/Minimum income/);
   for(const marker of ['Overview','Accounts','Budget','Save & Goals','Bills','Debts','Tax','Insights','Safe to spend','Accounts snapshot','Top priorities']) assert.match(html,new RegExp(marker.replace(/[&]/g,'&(?:amp;)?')));
-  assert.equal((html.match(/<button data-v=/g)||[]).length,11);
+  assert.equal((html.match(/<button data-v=/g)||[]).length,12);
   for(const privateLabel of [/\bzip\b/i,/latitude\s*pay/i,/pay[- ]?in[- ]?4/i,/my spendings?/i]) assert.doesNotMatch(html,privateLabel);
 });
 
@@ -433,7 +433,7 @@ test('Tax tab supports both profiles, checklists, deductions, notes and local re
   assert.match(finance,/fin_tax_receipt_files_v1/);
   assert.doesNotMatch(partner,/fin_tax_receipt_files_v1/);
   assert.equal((finance.match(/<button data-v=/g)||[]).length,11);
-  assert.equal((partner.match(/<button data-v=/g)||[]).length,11);
+  assert.equal((partner.match(/<button data-v=/g)||[]).length,12); // + Family
 });
 
 test('Plan my week is a shared editable Everyday planner with Bills-first recommendations', async () => {
@@ -513,8 +513,8 @@ test('Matthew app mirrors Jaimi finance navigation and remains free of private f
   const partner=await text('src/partner-finance.html');
   for(const marker of ['Overview','Accounts','Budget','Save & Goals','Bills','Debts','Insights','Accounts snapshot','Top priorities','money flow']) assert.match(partner,new RegExp(marker.replace(/[&]/g,'&(?:amp;)?')));
   for(const privateLabel of [/\bzip\b/i,/latitude\s*pay/i,/pay[- ]?in[- ]?4/i,/my spendings?/i]) assert.doesNotMatch(partner,privateLabel);
-  assert.equal((partner.match(/<button data-v=/g)||[]).length,11);
-  for(const view of ['overview','accounts','budget','income','expenses','save','bills','debts','insights','tax']) assert.match(partner,new RegExp(`<div id="${view}" class="view`));
+  assert.equal((partner.match(/<button data-v=/g)||[]).length,12); // 11 finance tabs + Family (14/12)
+  for(const view of ['overview','accounts','budget','income','expenses','save','bills','debts','insights','tax','family']) assert.match(partner,new RegExp(`<div id="${view}" class="view`));
   assert.doesNotMatch(partner,/class="fab"/);
 });
 

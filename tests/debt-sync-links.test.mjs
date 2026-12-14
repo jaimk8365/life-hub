@@ -148,3 +148,9 @@ test('actions: one row of buttons, and "How did it go?" only on check-in day', (
   assert.match(ui,/✅ Did it/);assert.match(ui,/🔁 Try again/);assert.match(ui,/✕ Not for me/);assert.match(ui,/getDay\(\)===3/);
   assert.match(home,/coachActButtons\(ids,'home'/);assert.ok(!/↻ Missed it<\/button><button type="button" class="fh-act-drop"/.test(home));
 });
+test('advice for accounts: the copy with the newest bank balance wins, no tech words', ()=>{
+  const cur={id:'bills',name:'Bills',openBal:750.4,openDate:'2025-06-30',sourceBalance:{date:'2026-12-14',amount:451.02},pocketSmithSyncedAt:'2026-12-14T01:00:00Z'};
+  const alt={id:'bills',name:'Bills',openBal:1013.43,openDate:'2026-08-05',pocketSmithSyncedAt:'2026-08-05T01:00:00Z'};
+  const a=A.advise({id:'bills',alternative:alt},cur);
+  assert.equal(a.pick,'current');assert.equal(a.sure,true);assert.match(a.why,/newest bank balance \(2026-12-14\)/);assert.ok(!/pocketSmith/.test(a.why));
+});

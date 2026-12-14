@@ -6,7 +6,7 @@
 (function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else root.FinSyncAdvice=api;})(typeof globalThis==='object'?globalThis:this,function(){
  'use strict';
  const META=new Set(['updatedAt','modifiedAt','syncedAt','_v','_t','hash','parentHash','lastSeen','seenAt','importedAt','sourceSeenAt','lastSyncedAt','fetchedAt']);
- const NAMES={cat:'category',categoryOverride:'category you chose',userNote:'your note',dateOverride:'date you fixed',amountOverride:'amount you fixed',acctOverride:'account you fixed',oneOff:'one-off',note:'description',amount:'amount',date:'date',acct:'account',deleted:'deleted',billId:'linked bill',fundId:'linked fund',goalId:'linked goal',name:'name',openBal:'opening balance',sourceBalance:'bank balance',needsReview:'check flag',autoSort:'auto-sort'};
+ const NAMES={cat:'category',categoryOverride:'category you chose',userNote:'your note',dateOverride:'date you fixed',amountOverride:'amount you fixed',acctOverride:'account you fixed',oneOff:'one-off',note:'description',amount:'amount',date:'date',acct:'account',deleted:'deleted',billId:'linked bill',fundId:'linked fund',goalId:'linked goal',name:'name',openBal:'opening balance',sourceBalance:'bank balance',needsReview:'check flag',autoSort:'auto-sort',openDate:'start date',reconciliation:'bank check',openBalWas:'old opening balance',openBalFrom:'opening balance source',openBalSetAt:'when the opening balance was set',pocketSmithAccountId:'bank feed link',pocketSmithBalanceAsAt:'bank balance date',pocketSmithSyncedAt:'last bank sync'};
  const USER=['categoryOverride','userNote','dateOverride','amountOverride','acctOverride','oneOff','billId','fundId','goalId','split','catOnce','reconciled'];
  const same=(a,b)=>JSON.stringify(a===undefined?null:a)===JSON.stringify(b===undefined?null:b);
  function changed(a,b){return [...new Set([...Object.keys(a||{}),...Object.keys(b||{})])].filter(k=>!META.has(k)&&!same(a&&a[k],b&&b[k]));}
@@ -14,7 +14,7 @@
  function mine(r,keys){return USER.filter(k=>keys.includes(k)&&has(r[k])).concat(keys.includes('cat')&&r.categoryOverride&&r.cat!=='other'?['cat']:[]).concat(keys.includes('autoSort')&&r.autoSort&&r.autoSort.checked?['autoSort']:[]);}
  const when=r=>{if(!r)return 0;let m=0;for(const k of ['updatedAt','editedAt','modifiedAt','checkedAt','at'])m=Math.max(m,Date.parse(r[k])||(+r[k]>1e11?+r[k]:0)||0);if(r.autoSort&&r.autoSort.checkedAt)m=Math.max(m,Date.parse(r.autoSort.checkedAt)||+r.autoSort.checkedAt||0);return m;};
  const pending=r=>/pending/i.test((r&&r.sourceStatus)||'');
- const QUIET=new Set(['editedAt','checkedAt','at','autoSort','needsReview','sourceChanged','ruleApplied','createdAt']);
+ const QUIET=new Set(['editedAt','checkedAt','at','autoSort','needsReview','sourceChanged','ruleApplied','createdAt','pocketSmithAccountId','pocketSmithBalanceAsAt','pocketSmithSyncedAt','openBalWas','openBalFrom','openBalSetAt','reconciliation']);
  const list=a=>[...new Set(a.filter(k=>!QUIET.has(k)).map(k=>NAMES[k]||k))].join(', ')||'small details';
  function advise(c,current){
   const alt=c&&c.alternative;
@@ -29,6 +29,11 @@
   if(mc.length>ma.length)return {pick:'current',sure:true,kind:'yours',why:'This copy has your changes ('+list(mc)+'). Keep it.',keys};
   if(pending(current)&&!pending(alt))return {pick:'alternative',sure:true,kind:'bank',why:'The other copy is the cleared bank payment. This one was still pending.',keys};
   if(pending(alt)&&!pending(current))return {pick:'current',sure:true,kind:'bank',why:'This copy is the cleared bank payment. The other was still pending.',keys};
+  const bd=r=>String((r.sourceBalance&&r.sourceBalance.date)||r.pocketSmithBalanceAsAt||r.pocketSmithSyncedAt||'').slice(0,10);
+  if(keys.some(k=>/sourceBalance|pocketSmith|openBal|openDate|reconciliation/.test(k))&&bd(current)!==bd(alt)){
+   const newer=bd(alt)>bd(current)?'alternative':'current',d=newer==='current'?bd(current):bd(alt);
+   return {pick:newer,sure:true,kind:'bank',why:(newer==='current'?'This copy':'The other copy')+' has the newest bank balance'+(d?' ('+d+')':'')+' and your latest start date. '+(newer==='current'?'Keep it.':'Use it.'),keys};
+  }
   const sa=current.sourceBalance&&alt.sourceBalance?[current.sourceBalance.date,alt.sourceBalance.date]:null;
   if(sa&&sa[0]!==sa[1])return sa[1]>sa[0]?{pick:'alternative',sure:true,kind:'bank',why:'The other copy has the newer bank balance.',keys}:{pick:'current',sure:true,kind:'bank',why:'This copy has the newer bank balance.',keys};
   const tc=when(current),ta=when(alt);
@@ -70,14 +75,14 @@
  const show=v=>{if(v==null||v==='')return '—';if(typeof v==='number')return String(v);if(typeof v==='object')return v.date?v.date+' '+(v.amount!=null?money(v.amount):''):'…';return String(v).slice(0,40);};
  function catName(id){try{const c=catOf(id);return c?(c.e||'')+' '+c.n:id;}catch(_){return id;}}
  function diffLine(x){
-  const ks=(x.advice.keys||[]).filter(k=>!['autoSort','needsReview','sourceChanged','ruleApplied','editedAt','checkedAt','at','createdAt'].includes(k)).slice(0,3);if(!ks.length)return '';
+  const ks=(x.advice.keys||[]).filter(k=>!['autoSort','needsReview','sourceChanged','ruleApplied','editedAt','checkedAt','at','createdAt','pocketSmithAccountId','pocketSmithBalanceAsAt','pocketSmithSyncedAt','openBalWas','openBalFrom','openBalSetAt','reconciliation'].includes(k)).slice(0,3);if(!ks.length)return '';
   return ks.map(k=>{const f=k==='cat'?catName:show;return '<small style="display:block">'+e(A.NAMES[k]||k)+': '+e(f(x.cur&&x.cur[k]))+' (this device) · '+e(f(x.c.alternative&&x.c.alternative[k]))+' (other)</small>';}).join('');
  }
  function row(x,i){
   const r=x.cur||x.c.alternative||{},pick=overrides.get(x.c.conflictId)||x.advice.pick;
   return '<div class="fx-row" style="display:block"><b>'+e(r.note||r.name||'Saved record')+'</b>'+(r.amount!=null?' · '+money(+r.amount):'')+(r.date?' · '+e(r.date):'')
    +'<small style="display:block;margin-top:3px">👉 '+e(x.advice.why)+'</small>'+diffLine(x)
-   +(x.advice.manual?'':'<div class="fx-chips" style="margin-top:6px"><button class="fx-chip'+(pick==='current'?' on':'')+'" onclick="syncPick('+i+',\'current\')">Keep this device</button><button class="fx-chip'+(pick==='alternative'?' on':'')+'" onclick="syncPick('+i+',\'alternative\')">Use other copy</button></div>')+'</div>';
+   +(x.advice.manual?'':'<div class="fx-chips" style="margin-top:6px" data-sync-row="'+i+'"><button type="button" class="fx-chip'+(pick==='current'?' on':'')+'" data-pick="current" onclick="syncPick('+i+',\'current\',this)">'+(pick==='current'?'✓ ':'')+'Keep this device</button><button type="button" class="fx-chip'+(pick==='alternative'?' on':'')+'" data-pick="alternative" onclick="syncPick('+i+',\'alternative\',this)">'+(pick==='alternative'?'✓ ':'')+'Use other copy</button></div>')+'</div>';
  }
  let last=[];
  function syncAdviceOpen(){
@@ -98,7 +103,9 @@
   if(manual.length)h+='<details class="fx-group"><summary><span class="fx-shop">🔐 Leave for now ('+manual.length+')</span></summary><div class="fx-rows">'+manual.map(x=>row(x,last.indexOf(x))).join('')+'</div></details>';
   $$('sheet').innerHTML=h;openSheet();
  }
- function syncPick(i,pick){const x=last[i];if(!x)return;overrides.set(x.c.conflictId,pick);const s=$$('sheet'),top=s?s.scrollTop:0;syncAdviceOpen();if(s)s.scrollTop=top;}
+ function syncPick(i,pick,btn){const x=last[i];if(!x)return;overrides.set(x.c.conflictId,pick);
+  const row=btn&&btn.parentNode;if(row)row.querySelectorAll('button[data-pick]').forEach(b=>{const on=b.dataset.pick===pick;b.classList.toggle('on',on);b.textContent=(on?'✓ ':'')+(b.dataset.pick==='current'?'Keep this device':'Use other copy');});
+  toastMsg(pick==='current'?'Will keep this device ✓':'Will use the other copy ✓');}
  async function syncApplyAll(){
   const now=items(),before=new Map(last.map(x=>[x.c.conflictId,x.snap])),picks=new Map();
   for(const x of now){if(x.advice.manual)continue;if(!before.has(x.c.conflictId)||before.get(x.c.conflictId)!==x.snap)continue;picks.set(x.c.conflictId,overrides.get(x.c.conflictId)||x.advice.pick);}

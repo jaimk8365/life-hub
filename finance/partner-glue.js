@@ -55,7 +55,7 @@ function pfThemePref(){try{const v=localStorage.getItem(PF_THEME_KEY);return v==
 function pfSetTheme(v){try{if(v==='auto')localStorage.removeItem(PF_THEME_KEY);else localStorage.setItem(PF_THEME_KEY,v);}catch(e){}if(v==='auto')document.documentElement.removeAttribute('data-theme');else document.documentElement.setAttribute('data-theme',v);pfOpenMore();}
 function pfOpenMore(){
   const v=pfThemePref(),b=(k,l)=>'<button class="'+(v===k?'on':'')+'" onclick="pfSetTheme(\''+k+'\')">'+l+'</button>';
-  $('sheet').innerHTML='<button class="close" onclick="closeSheet()">✕</button><h2>More</h2><div class="sub">Everything in the app, in five groups</div>'+FinHome.everythingHtml('partner')
+  $('sheet').innerHTML='<button class="close" onclick="closeSheet()">✕</button><h2>More</h2><div class="sub">Everything in the app, in five groups</div>'+'<button type="button" class="btn dark" style="margin:6px 0 12px;width:100%" onclick="closeSheet();go(\'family\',document.querySelector(\'[data-v=family]\'))">👨‍👩‍👧‍👦 Family: calendar, kids &amp; shopping</button>'+FinHome.everythingHtml('partner')
    +'<div class="card"><h2 style="margin:0 0 6px">🌊 Appearance</h2><p class="f">Auto follows your device (Day by day, Dusk at night). This only changes this device.</p><div class="pills" style="margin-bottom:0">'+b('auto','Auto')+b('day','Day')+b('dusk','Dusk')+'</div></div>';
   openSheet();
 }
