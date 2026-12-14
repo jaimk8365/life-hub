@@ -198,6 +198,12 @@ function planPatch(s){
   const fuTag='<script src="../finance/fund-updates.js?v=20261121"></script>';
   return once(s,fuTag,fuTag+'\n<script src="../finance/income.js?v=20261123"></script>\n<script src="../finance/mindful.js?v=20261123"></script>','income head');
 }
+/* Editing a bank-feed payment's date, amount or account keeps your change: the next sync honours these overrides. */
+function overridePatch(s){
+  const old="    else if(t.pocketsmithId){next.categoryOverride=true;next.noteOverride=true;}\n";
+  const neu="    else if(t.pocketsmithId){next.categoryOverride=true;next.noteOverride=true;\n      // your own date, amount or account stays yours: the next bank sync does not put the feed's back\n      if(next.date!==t.date)next.dateOverride=true;if(+next.amount!==+t.amount)next.amountOverride=true;if(next.acct!==t.acct)next.acctOverride=true;}\n";
+  return once(s,old,neu,'edit overrides');
+}
 export function patchPhasesFinance(source){
   let s=source;
   s=phase3(s);
@@ -222,5 +228,6 @@ export function patchPhasesFinance(source){
   s=autoSortPatch(s);
   s=prioPatch(s);
   s=planPatch(s);
+  s=overridePatch(s);
   return bump(s);
 }

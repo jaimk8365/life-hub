@@ -545,3 +545,29 @@ test('side by side: "‹ Back to the check" calls functions the page can reach',
   assert.match(src, /csvPaint:paint/);
   assert.doesNotMatch(src, /'multiPaint\(\)'|'paint\(\)'/, 'inner functions are not reachable from onclick');
 });
+
+test('side by side shows lines you said are right, spots a copy of a payment the bank already has, and every row can be changed your own way', () => {
+  const C = require('../finance/csv-check.js');
+  const rows = [{ date: '2025-11-20', amount: 0, note: 'CARD CHECK', balance: 10.73 }, { date: '2025-12-15', amount: 16.45, note: 'V4074 24/11 DISPUTE RESOLUTION CD 74503005346', balance: 27.18 }];
+  const txns = [{ id: 'copy', acct: 'j', date: '2025-11-24', amount: 16.45, note: 'DISPUTE RESOLUTION' }, { id: 'real', acct: 'j', date: '2025-12-15', amount: 16.45, note: 'V4074 24/11 DISPUTE RESOLUTION CD 74503005346' }];
+  const res = C.run({ rows, txns, acct: 'j', from: '2025-11-20', to: '2025-12-15', openBal: 10.73, accepted: { ids: ['copy'], rows: [] } });
+  assert.equal(C.paidOn(rows[1]), null, 'a refund three weeks after the card date: the 24/11 is not the day it was paid');
+  assert.equal(res.onlyApp.length, 0, 'you said it is right, so it is not asked again');
+  assert.deepEqual(res.accAppList.map(t => t.id), ['copy']);
+  const v = C.sideBySide(res, { txns, openBal: 10.73, rows });
+  const acc = v.rows.find(r => r.kind === 'accapp');
+  assert.ok(acc, 'but it is shown, marked, so it can be undone');
+  assert.deepEqual(acc.twin, { date: '2025-12-15', note: 'V4074 24/11 DISPUTE RESOLUTION CD 74503005346' }, 'and called out as a copy of the one that matches');
+  assert.deepEqual(v.steps.map(s => [s.date, s.change, s.rows.map(r => r.kind)]), [['2025-12-15', -16.45, ['accapp']]], 'the step names the line that makes the difference');
+  const src = read('finance/csv-check.js');
+  for (const s of ["'undo'", "'pick'", "'bankdate'", "'edit'", 'function sbsPick', 'function sbsSame', 'csvSbsSame', 'Looks like a copy', 'Everything (']) assert.ok(src.includes(s), s);
+  assert.match(src, /if\(t\.pocketsmithId\)\{t\.dateOverride=true;t\.amountOverride=true;\}/, 'your own pairing is kept when the bank feed syncs again');
+  assert.match(src, /sbs\.last=\{acct:sbs\.acct,x\}/, 'Everything keeps working after the check moves on');
+});
+
+test('Home "Fix my numbers" card lists each thing to fix with its account and amount, from the same checks as Fix my numbers', () => {
+  const home = read('finance/home-redesign.js'), fix = read('finance/fix-numbers.js');
+  assert.match(fix, /items:items\.map\(c=>\(\{tone:c\.tone,text:c\.text,acct:c\.acct\|\|'',acctName:c\.acctName/);
+  assert.doesNotMatch(home, /accounts do'\)\+' not match the bank/, 'the old count that could disagree with "N of M match" is gone');
+  assert.match(home, /trustFix\(/);
+});

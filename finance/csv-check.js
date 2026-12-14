@@ -103,7 +103,7 @@
   return {acct,from,to,asked,clipped,bankCount:bank.length,appCount:app.length,matched,onlyBank,onlyApp,
    missingTotal:sum(onlyBank,r=>+r.amount),extraTotal:sum(onlyApp,t=>+t.amount),bankIn,bankOut,appIn,appOut,
    bankClose:close,appClose,closeDiff:close?r2(close.balance-appClose):null,
-   fresh,freshTotal,realClose,realDiff,first,wholeHistory,openFix,prevDay:addDays(from,-1),bankOpen,accepted:accApp.length+accBank.length,accDiff,ok};
+   fresh,freshTotal,realClose,realDiff,first,wholeHistory,openFix,prevDay:addDays(from,-1),bankOpen,accepted:accApp.length+accBank.length,accDiff,accAppList:accApp,accBankList:accBank,ok};
  }
  /* Where to look: the dates most likely to hold what makes an account not match the bank, each with its reason.
     - a statement or CSV check that matched means everything up to that day is right, so looking starts after it
@@ -240,10 +240,16 @@
   o=o||{};const txns=o.txns||[],openBal=+o.openBal||0,acct=res.acct,rows=o.rows||[];
   const live=t=>t&&!t.deleted&&t.acct===acct&&Number.isFinite(+t.amount)&&/^\d{4}-\d{2}-\d{2}$/.test(t.date||'');
   const list=[];
-  res.matched.forEach(m=>list.push({date:m.row.date,bank:m.row,app:m.txn,kind:'match',days:m.days}));
+  res.matched.forEach(m=>list.push({date:m.row.date,bank:m.row,app:m.txn,kind:'match',days:m.days,otherDay:m.txn.date!==m.row.date}));
   res.onlyBank.filter(r=>cents(r.amount)).forEach(r=>list.push({date:r.date,bank:r,app:null,kind:'bank'}));
   res.onlyApp.forEach(t=>list.push({date:t.date,bank:null,app:t,kind:'app'}));
-  list.sort((a,b)=>b.date.localeCompare(a.date)||(a.kind==='match'?1:0)-(b.kind==='match'?1:0));
+  // lines you said are right ("It's right", "Leave it out") are shown too, marked, so a wrong "right" can be undone
+  (res.accAppList||[]).forEach(t=>list.push({date:t.date,bank:null,app:t,kind:'accapp'}));
+  (res.accBankList||[]).filter(r=>cents(r.amount)).forEach(r=>list.push({date:r.date,bank:r,app:null,kind:'accbank'}));
+  // an app line not in the bank, with the same amount as one that does match the bank (within 45 days): probably a copy
+  const matchedT=res.matched.map(m=>m.txn);
+  list.forEach(x=>{if((x.kind==='app'||x.kind==='accapp')&&x.app){const tw=matchedT.find(t2=>t2!==x.app&&cents(t2.amount)===cents(x.app.amount)&&gap(t2.date,x.app.date)<=45);if(tw)x.twin={date:tw.date,note:tw.note||''};}});
+    list.sort((a,b)=>b.date.localeCompare(a.date)||(a.kind==='match'?1:0)-(b.kind==='match'?1:0));
   // balances: the bank's end-of-day balance against the app's, counting a matched payment on the bank's day
   const all=txns.filter(live).sort((a,b)=>a.date.localeCompare(b.date));
   const days=[...new Set(rows.filter(r=>r.date>=res.from&&r.date<=res.to&&r.balance!=null&&Number.isFinite(+r.balance)).map(r=>r.date))].sort();
@@ -706,24 +712,35 @@ function sbsResult(id){
  return st.result&&st.result.acct===id&&st.parsed?{res:st.result,rows:st.parsed.rows}:null;
 }
 function sbsOpen(id,all){
- if(id)sbs.acct=id;if(all!=null)sbs.all=!!all;const x=sbsResult(sbs.acct),a=acctById(sbs.acct)||{name:sbs.acct};if(!x)return;
+ if(id)sbs.acct=id;if(all!=null)sbs.all=!!all;
+ // the check may have moved on (an account marked done): keep showing the last result rather than doing nothing
+ let x=sbsResult(sbs.acct);if(x)sbs.last={acct:sbs.acct,x};else if(sbs.last&&sbs.last.acct===sbs.acct)x=sbs.last.x;
+ const a=acctById(sbs.acct)||{name:sbs.acct};if(!x){toastMsg('Open the check again to see this account side by side.');return;}
  const v=FinCsvCheck.sideBySide(x.res,{txns:TXNS,openBal:+a.openBal||0,rows:x.rows});window._sbs=v;
  const cell=(side,o)=>o?'<div class="sb-c sb-'+side+'"><small>'+e(day(o.date))+'</small><span>'+e(String(o.note||(side==='app'?'In the app':'Bank line')).slice(0,60))+'</span><b>'+money(+o.amount)+'</b></div>':'<div class="sb-c sb-none">'+(side==='bank'?'Not in the bank':'Not in the app')+'</div>';
- const act=(r,i)=>r.kind==='app'?'<div class="sb-act"><button class="fh-link" onclick="csvSbsAct('+i+',\'del\')">🗑 Remove from the app</button> · <button class="fh-link" onclick="csvSbsAct('+i+',\'ok\')">✔️ It\'s right</button></div>':r.kind==='bank'?'<div class="sb-act"><button class="fh-link" onclick="csvSbsAct('+i+',\'add\')">➕ Add to the app</button> · <button class="fh-link" onclick="csvSbsAct('+i+',\'okrow\')">✔️ Leave it out</button></div>':'';
+ const B=(i,w,t)=>'<button class="fh-link" onclick="csvSbsAct('+i+',\''+w+'\')">'+t+'</button>';
+ // every line can be put right your own way: change it, say which line it is, or undo an earlier "it's right"
+ const acts={app:i=>[B(i,'del','🗑 Remove from the app'),B(i,'ok','✔️ It\'s right'),B(i,'pick','🔗 It\'s this bank line…'),B(i,'edit','✏️ Change')],
+  accapp:i=>['<span class="sb-tag">✔️ You said it\'s right</span>',B(i,'undo','↩︎ Ask again'),B(i,'del','🗑 Remove from the app'),B(i,'edit','✏️ Change')],
+  bank:i=>[B(i,'add','➕ Add to the app'),B(i,'okrow','✔️ Leave it out'),B(i,'pick','🔗 It\'s this app line…')],
+  accbank:i=>['<span class="sb-tag">✔️ You said leave it out</span>',B(i,'undo','↩︎ Ask again'),B(i,'add','➕ Add to the app')],
+  match:(i,r)=>(r.otherDay?[B(i,'bankdate','📅 Use the bank\'s date')]:[]).concat([B(i,'edit','✏️ Change the app line')])};
+ const act=(r,i)=>{const list=(acts[r.kind]||(()=>[]))(i,r);return (r.twin?'<div class="sb-twin">👯 Looks like a copy: <b>'+e(String(r.twin.note).slice(0,40))+'</b> on '+e(day(r.twin.date))+' already matches the bank. Remove this one?</div>':'')+(list.length?'<div class="sb-act">'+list.join(' · ')+'</div>':'');};
  const rowHtml=(r,i)=>'<div class="sb-row sb-'+r.kind+'">'+cell('bank',r.bank)+cell('app',r.app)+'</div>'+act(r,i);
  const dayMap=new Map(v.days.map(d=>[d.date,d]));
- let h=CC_CSS+'<style>.sb-row{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:4px 0}.sb-c{border-radius:10px;padding:7px 9px;background:#fff;color:#15384D;font-size:.9em;display:flex;flex-direction:column;gap:2px;min-width:0}.sb-c span{overflow-wrap:anywhere}.sb-c small{opacity:.7}.sb-match .sb-c{background:#E9F5EE}.sb-bank .sb-bank,.sb-app .sb-app{background:#FFF1E0;border:2px solid #E8A24A}.sb-none{background:repeating-linear-gradient(45deg,#F6EFE2,#F6EFE2 6px,#FBF7EE 6px,#FBF7EE 12px);color:#8A6D3B;align-items:center;justify-content:center;font-weight:700}.sb-head{display:grid;grid-template-columns:1fr 1fr;gap:6px;font-weight:800;position:sticky;top:0;background:var(--paper,#FFF8E8);padding:6px 0;z-index:2}.sb-day{display:flex;justify-content:space-between;gap:8px;margin:12px 0 2px;font-weight:800;font-size:.9em}.sb-day .bad{color:#B3261E}.sb-act{margin:0 0 6px;text-align:right;font-size:.88em}.sb-step{background:#fff;color:#15384D;border-radius:12px;padding:10px 12px;margin:6px 0;border-left:5px solid #E8A24A}</style>'
+ let h=CC_CSS+'<style>.sb-row{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:4px 0}.sb-c{border-radius:10px;padding:7px 9px;background:#fff;color:#15384D;font-size:.9em;display:flex;flex-direction:column;gap:2px;min-width:0}.sb-c span{overflow-wrap:anywhere}.sb-c small{opacity:.7}.sb-match .sb-c{background:#E9F5EE}.sb-bank .sb-bank,.sb-app .sb-app{background:#FFF1E0;border:2px solid #E8A24A}.sb-accapp .sb-app,.sb-accbank .sb-bank{background:#EEF3FA;border:2px dashed #7FA7D9}.sb-tag{font-weight:800;color:#3B5F8A}.sb-twin{background:#FFF6D9;border-radius:10px;padding:6px 9px;font-size:.88em;margin:2px 0 4px}.sb-none{background:repeating-linear-gradient(45deg,#F6EFE2,#F6EFE2 6px,#FBF7EE 6px,#FBF7EE 12px);color:#8A6D3B;align-items:center;justify-content:center;font-weight:700}.sb-head{display:grid;grid-template-columns:1fr 1fr;gap:6px;font-weight:800;position:sticky;top:0;background:var(--paper,#FFF8E8);padding:6px 0;z-index:2}.sb-day{display:flex;justify-content:space-between;gap:8px;margin:12px 0 2px;font-weight:800;font-size:.9em}.sb-day .bad{color:#B3261E}.sb-act{margin:0 0 6px;text-align:right;font-size:.88em}.sb-step{background:#fff;color:#15384D;border-radius:12px;padding:10px 12px;margin:6px 0;border-left:5px solid #E8A24A}</style>'
   +'<button class="close" onclick="closeSheet()">✕</button><button class="fx-back" onclick="'+(st.mode==='multi'?'csvMultiPaint()':'csvPaint()')+'">‹ Back to the check</button><h2>↔️ '+e(a.name)+': bank and app</h2>'
   +'<p class="fx-small">'+e(day(x.res.from))+' to '+e(day(x.res.to))+'. Green: in both. Orange: only on one side.</p>';
  // where the difference comes from
  if(!v.steps.length)h+=v.days.length?'<div class="fh-meaning fh-t-good"><p class="fh-mean-main">✅ The bank and the app agree every day.</p></div>':'';
  else h+='<div class="cc-g"><h3>📍 Where the difference comes from</h3><p class="fx-small">Each line is a day the gap between the bank and the app changed. Fix these and they match.</p>'
   +v.steps.map(stp=>'<div class="sb-step"><b>'+(stp.first?'From the start of your file':e(day(stp.date)))+' · '+(stp.change>0?'bank is '+money(stp.change)+' higher':'app is '+money(-stp.change)+' higher')+'</b>'
-   +(stp.rows.length?'<div class="fx-small">'+stp.rows.map(r=>(r.kind==='bank'?'➕ Only the bank: ':'🗑 Only the app: ')+e(String((r.bank||r.app).note||'').slice(0,40))+' '+money(+(r.bank||r.app).amount)+' ('+e(day(r.date))+')').join('<br>')+'</div>':'<div class="fx-small">'+(stp.first?'The app\'s starting balance is different from the bank\'s. That is from before your file starts.':'Nothing is missing that day: a payment is on a different day, or the bank\'s order of lines that day is unclear.')+'</div>')
+   +(stp.rows.length?'<div class="fx-small">'+stp.rows.map(r=>({bank:'➕ Only the bank: ',app:'🗑 Only the app: ',accapp:'✔️ In the app, you said it\'s right: ',accbank:'✔️ In the bank, you said leave it out: '}[r.kind]||'')+e(String((r.bank||r.app).note||'').slice(0,40))+' '+money(+(r.bank||r.app).amount)+' ('+e(day(r.date))+')').join('<br>')+'</div>':'<div class="fx-small">'+(stp.first?'The app\'s starting balance is different from the bank\'s. That is from before your file starts.':'Nothing is missing that day: a payment is on a different day, or the bank\'s order of lines that day is unclear.')+'</div>')
    +'</div>').join('')+'</div>';
  h+='<div style="display:flex;gap:6px;margin:10px 0"><button class="fx-chip'+(sbs.all?'':' on')+'" onclick="csvSideBySide(null,false)">Only differences</button><button class="fx-chip'+(sbs.all?' on':'')+'" onclick="csvSideBySide(null,true)">Everything</button></div>';
  h+='<div class="sb-head"><div>🏦 Bank</div><div>📱 App</div></div>';
  const show=v.rows.map((r,i)=>({r,i})).filter(x=>sbs.all||x.r.kind!=='match');
+ h=h.replace('>Everything</button>','>Everything ('+v.rows.length+')</button>');
  let last=null,count=0;
  for(const {r,i} of show){
   if(count>=400)break;
@@ -740,12 +757,43 @@ async function sbsAct(i,what){
  if(what==='del'&&r.app){const t=TXNS.find(x=>x===r.app||String(x.id)===String(r.app.id));if(!t)return;Object.assign(t,{deleted:true,deletedAt:now,deletedReason:'Not in the bank (side by side)'});keys={[K_TXNS]:TXNS};}
  else if(what==='ok'&&r.app){if(!a.ids.includes(String(r.app.id)))a.ids.push(String(r.app.id));keys={[K_ACC]:acc};}
  else if(what==='okrow'&&r.bank){const k=FinCsvCheck.rowKey(r.bank);if(!a.rows.includes(k))a.rows.push(k);keys={[K_ACC]:acc};}
+ else if(what==='undo'){if(r.app)a.ids=a.ids.filter(x=>x!==String(r.app.id));if(r.bank){const k=FinCsvCheck.rowKey(r.bank);a.rows=a.rows.filter(x=>x!==k);}keys={[K_ACC]:acc};}
+ else if(what==='edit'&&r.app){const t=TXNS.find(x=>x===r.app||String(x.id)===String(r.app.id));if(!t)return;openEditTxn(t.id,()=>{sbsAfter(id);});return;}
+ else if(what==='pick')return sbsPick(i);
+ else if(what==='bankdate'&&r.app&&r.bank){const t=TXNS.find(x=>x===r.app||String(x.id)===String(r.app.id));if(!t)return;t.date=r.bank.date;if(t.pocketsmithId)t.dateOverride=true;keys={[K_TXNS]:TXNS};}
  else if(what==='add'&&r.bank){const x=r.bank,sc=suggestCat(x,id);TXNS.push({id:'csv_'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2,7),acct:id,date:x.paid||x.date,amount:+x.amount,note:x.note||'From bank CSV',cat:sc!=='other'?sc:+x.amount>0?'income':'other',src:'csv-check',needsReview:true});keys={[K_TXNS]:TXNS};}
  else return;
  try{await saveAtomic(keys);}catch(err){TXNS.length=0;before.forEach(t=>TXNS.push(t));toastMsg('Could not save. Nothing changed.');return;}
- toastMsg({del:'Removed ✓',ok:'OK, not asked again ✓',okrow:'OK, left out ✓',add:'Added ✓'}[what]);
- if(st.mode==='multi')multiRun();else compute();try{render();}catch(_){}
- sbsOpen(id);
+ toastMsg({del:'Removed ✓',ok:'OK, not asked again ✓',okrow:'OK, left out ✓',add:'Added ✓',undo:'It will be asked again ✓',bankdate:'Now on the bank\'s date ✓'}[what]);
+ sbsAfter(id);
+}
+function sbsAfter(id){try{if(st.mode==='multi')multiRun();else compute();}catch(_){}try{render();}catch(_){}sbsOpen(id);}
+/* "It's this line": pick the other side yourself. The app line then takes the bank's date and amount (the bank is right);
+   its category and notes stay. Your choice wins over the automatic matching. */
+function sbsPick(i){
+ const v=window._sbs,r=v&&v.rows[i];if(!r)return;const fromBank=!!r.bank&&!r.app,me=r.bank||r.app;
+ const pool=v.rows.map((x,j)=>({x,j})).filter(o=>fromBank?(o.x.kind==='app'||o.x.kind==='accapp'):(o.x.kind==='bank'||o.x.kind==='accbank'));
+ const other=o=>fromBank?o.x.app:o.x.bank,score=o=>Math.abs(Math.abs(+other(o).amount)-Math.abs(+me.amount))*10+gapDays(other(o).date,me.date);
+ pool.sort((a,b)=>score(a)-score(b));
+ let h=CC_CSS+'<button class="close" onclick="closeSheet()">✕</button><button class="fx-back" onclick="csvSideBySide()">‹ Back to side by side</button><h2>🔗 Which '+(fromBank?'app':'bank')+' line is it?</h2>'
+  +'<p class="fx-small">'+(fromBank?'Bank':'App')+': <b>'+e(String(me.note||'').slice(0,60))+'</b> '+money(+me.amount)+' on '+e(day(me.date))+'</p>';
+ h+=pool.slice(0,15).map(o=>{const t=other(o);return '<button class="cc-pick" onclick="csvSbsSame('+i+','+o.j+')"><span>'+e(String(t.note||'').slice(0,50))+'<small>'+e(day(t.date))+(o.x.kind.startsWith('acc')?' · you said it\'s right':'')+'</small></span><b>'+money(+t.amount)+'</b></button>';}).join('')
+  ||'<p class="fx-small">No '+(fromBank?'app':'bank')+' lines are waiting to be paired. Use ✏️ Change on the line instead, or ➕ Add it.</p>';
+ h+='<style>.cc-pick{display:flex;justify-content:space-between;gap:10px;width:100%;text-align:left;border:1px solid #E7D9BD;background:#fff;border-radius:12px;padding:10px 12px;margin:6px 0;font:inherit;color:#15384D;cursor:pointer}.cc-pick small{display:block;opacity:.7}</style>';
+ $('sheet').innerHTML=h;
+}
+const gapDays=(a,b)=>{try{return Math.abs(Math.round((Date.parse(a+'T12:00:00Z')-Date.parse(b+'T12:00:00Z'))/864e5));}catch(_){return 99;}};
+async function sbsSame(i,j){
+ const v=window._sbs,a=v&&v.rows[i],b=v&&v.rows[j],id=sbs.acct;if(!a||!b)return;
+ const bank=a.bank||b.bank,appRow=a.app||b.app;if(!bank||!appRow)return;
+ const t=TXNS.find(x=>x===appRow||String(x.id)===String(appRow.id));if(!t)return;
+ const chg=[];if(t.date!==bank.date)chg.push('date '+day(t.date)+' → '+day(bank.date));if(Math.round(+t.amount*100)!==Math.round(+bank.amount*100))chg.push('amount '+money(+t.amount)+' → '+money(+bank.amount));
+ if(chg.length&&!confirm('Make the app line match the bank?\n\n'+chg.join('\n')+'\n\nIts category and notes stay.'))return;
+ const was={date:t.date,amount:t.amount,dateOverride:t.dateOverride,amountOverride:t.amountOverride},acc=accLoad(),ac=acc[id]=acc[id]||{ids:[],rows:[]};
+ t.date=bank.date;t.amount=+bank.amount;if(t.pocketsmithId){t.dateOverride=true;t.amountOverride=true;}
+ ac.ids=(ac.ids||[]).filter(x=>x!==String(t.id));const k=FinCsvCheck.rowKey(bank);ac.rows=(ac.rows||[]).filter(x=>x!==k);
+ try{await saveAtomic({[K_TXNS]:TXNS,[K_ACC]:acc});}catch(err){Object.assign(t,was);toastMsg('Could not save. Nothing changed.');return;}
+ toastMsg('Paired ✓');sbsAfter(id);
 }
 async function setOpenAll(){
  const list=(mt.results||[]).filter(o=>o.res.openFix);if(!list.length)return;
@@ -756,7 +804,7 @@ async function setOpenAll(){
  toastMsg(list.length+' starting balance'+(list.length===1?'':'s')+' now match the bank ✓');mt.applied='Starting balances set from your bank files';
  multiRun();try{render();}catch(_){}multiPaint();
 }
-Object.assign(window,{csvSideBySide:sbsOpen,csvSbsAct:sbsAct,csvSetOpenAll:setOpenAll});
+Object.assign(window,{csvSideBySide:sbsOpen,csvSbsAct:sbsAct,csvSbsSame:sbsSame,csvSetOpenAll:setOpenAll});
 Object.assign(window,{csvCheckApply:apply,csvCheckCount:count,csvCheckEdit:edit,csvSetOpen:setOpen,csvStartAcct:startAcct,csvAccReset:accReset});
  Object.assign(window,{csvPaint:paint,csvCheckOpen:open,csvCheckSet:set,csvCheckFile:file,csvCheckProcess:process,csvCheckUseSuggested:useSuggested,csvWhereShort:whereShort,csvWhereHtml:whereHtml});
 })();

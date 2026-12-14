@@ -32,3 +32,20 @@ test('review screens open every over-budget line, list leak payments and say whe
  assert.match(ui,/before '\+esc\(FinDates\.short\(g\.rows\.map\(r=>r\.due\)\.sort\(\)\[0\]/);
  assert.match(ui,/fixMiscOpen\(/);assert.doesNotMatch(ui,/r\.over\.slice\(0,4\)/);
 });
+
+test('an action you missed stays: a fresh start from today, the misses counted, not dropped', () => {
+  const FC = require('../finance/coach.js');
+  const st = { actions: [] };
+  const a = FC.addAction(st, { text: 'Plan for it next week' }, '2026-11-04');
+  FC.missAction(st, a.id, '2026-12-14');
+  assert.deepEqual([a.status, a.missed, a.restarted, a.created], ['accepted', 1, '2026-12-14', '2026-11-04']);
+  assert.match(JSON.stringify(FC.actionReview(a, {}, '2026-12-16')), /Fresh start 2 days ago/);
+  FC.missAction(st, a.id, '2026-12-21');
+  assert.equal(a.missed, 2);
+  FC.setStatus(st, a.id, 'completed', '', '2026-12-22');
+  assert.throws(() => FC.missAction(st, a.id, '2026-12-23'), /already finished/);
+  const ui = readFileSync(new URL('../finance/coach-ui.js', import.meta.url), 'utf8'), home = readFileSync(new URL('../finance/home-redesign.js', import.meta.url), 'utf8');
+  assert.match(ui, /↻ I just missed it: keep it, fresh start from today/);
+  assert.match(ui, /↻ Missed it<\/button>/);
+  assert.match(home, /coachActionMissed\(/);
+});

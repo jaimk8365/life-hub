@@ -126,18 +126,21 @@ function feedHtml(f){
  function actionsCard(a){
   if(!a||!a.items||!a.items.length)return '';
   return '<section class="fh-plan fh-acts" aria-label="Your actions"><div class="fh-pl-top"><div class="fh-coach-h">✅ Your actions</div><span class="fh-pl-n">'+a.count+' open</span></div>'
-   +a.items.map(x=>'<div class="fh-act"><div class="fh-act-t">'+esc(x.text)+'<small>'+(x.since?'Since '+esc(x.since):'')+(x.seen>1?' · came up '+x.seen+' times':'')+(x.verdict==='kept'?' · ✅ on track':x.verdict==='missed'?' · ⚠️ not yet':'')+'</small>'
+   +a.items.map(x=>'<div class="fh-act"><div class="fh-act-t">'+esc(x.text)+'<small>'+(x.sinceText?esc(x.sinceText):x.since?'Since '+esc(x.since):'')+(x.seen>1?' · came up '+x.seen+' times':'')+(x.verdict==='kept'?' · ✅ on track':x.verdict==='missed'?' · ⚠️ not yet':'')+'</small>'
      +(x.review?'<button type="button" class="fh-link" onclick="coachReviewView(\''+esc(x.review)+'\')">Why? See the review ›</button>':'')+'</div>'
-     +'<div class="fh-act-b"><button type="button" class="fh-act-done" onclick="coachActionDone(\''+esc(x.id)+'\',\'home\')">✓ Done</button><button type="button" class="fh-act-drop" onclick="coachActionDropOpen(\''+esc(x.id)+'\',\'home\')">Drop</button></div>'+(typeof coachReviewBlock==='function'&&x.rv?coachReviewBlock(x.id,'home',x.rv):'')+'</div>').join('')
+     +'<div class="fh-act-b"><button type="button" class="fh-act-done" onclick="coachActionDone(\''+esc(x.id)+'\',\'home\')">✓ Done</button><button type="button" class="fh-act-drop" onclick="coachActionMissed(\''+esc(x.id)+'\',\'home\')">↻ Missed it</button><button type="button" class="fh-act-drop" onclick="coachActionDropOpen(\''+esc(x.id)+'\',\'home\')">Drop</button></div>'+(typeof coachReviewBlock==='function'&&x.rv?coachReviewBlock(x.id,'home',x.rv):'')+'</div>').join('')
    +'<button type="button" class="fh-link" onclick="FinHome.act(\'actions\')">'+(a.count>a.items.length?'See all '+a.count+' actions ›':'Past reviews and finished actions ›')+'</button></section>';
  }
  function fixCard(f,t){
   // all checks passed: a quiet green line, so you can see the numbers have been checked
   if(t&&t.tone==='good')return '<section class="fh-trust" aria-label="Can I trust my numbers"><div><b>✅ You can trust these numbers</b><small>'+t.matched+' of '+t.accounts+' accounts match the bank. Nothing unsorted, nothing counted twice.</small></div><button type="button" class="fh-link" onclick="FinHome.act(\'fixnumbers\')">See the checks ›</button></section>';
   if(!f&&!t)return '';
-  const bits=[];if(f&&f.misc)bits.push(f.misc+' payments in Miscellaneous');if(f&&f.off)bits.push(f.off+(f.off===1?' account does':' accounts do')+' not match the bank');if(f&&f.check)bits.push(f.check+' sorted for you to check');
+  const bits=[];if(f&&f.misc)bits.push(f.misc+' payments in Miscellaneous');if(f&&f.check)bits.push(f.check+' sorted for you to check');
   const head=t?(t.tone==='bad'?'❌ ':'⚠️ ')+t.headline:'🧰 Fix my numbers';
-  return '<section class="fh-coach fh-fix" aria-label="Fix my numbers"><div><div class="fh-coach-h">'+esc(head)+'</div><div class="fh-coach-s">'+(t&&t.next?'<b>Next step: '+esc(t.next)+'</b><br>':'')+(bits.length?esc(bits.join(' · '))+'. ':'')+(t?t.matched+' of '+t.accounts+' accounts match the bank.':'')+'</div></div><button type="button" class="fh-btn" onclick="FinHome.act(\'fixnumbers\')">Fix</button></section>';
+  // each thing to fix on its own line, with the account and the amount, from the same checks as Fix my numbers; tap one to fix it
+  const items=(t&&t.items)||[],shown=items.slice(0,5),ico={bad:'❌',warn:'⚠️'};
+  const list=shown.length?'<div class="fh-fx-list">'+shown.map(c=>'<button type="button" class="fh-fx-i" onclick="'+(c.fix?'trustFix(\''+esc(c.fix)+'\',\''+esc(c.acct)+'\')':'FinHome.act(\'fixnumbers\')')+'"><span aria-hidden="true">'+ico[c.tone]+'</span><span>'+(c.acctName?'<b>'+esc(c.acctName)+':</b> ':'')+esc(c.text)+'</span><span aria-hidden="true">›</span></button>').join('')+(items.length>shown.length?'<button type="button" class="fh-link" onclick="FinHome.act(\'fixnumbers\')">'+(items.length-shown.length)+' more ›</button>':'')+'</div>':'';
+  return '<section class="fh-coach fh-fix" aria-label="Fix my numbers" style="flex-wrap:wrap"><style>.fh-fx-list{display:grid;gap:6px;margin:8px 0 2px}.fh-fx-i{display:grid;grid-template-columns:22px minmax(0,1fr) auto;gap:8px;align-items:start;width:100%;text-align:left;border:1px solid rgba(21,56,77,.12);background:rgba(255,255,255,.7);border-radius:12px;padding:8px 10px;font:inherit;font-size:13.5px;line-height:1.35;color:inherit;cursor:pointer}.fh-fx-i span:last-child{font-weight:800;opacity:.6}</style><div style="min-width:0;flex:1"><div class="fh-coach-h">'+esc(head)+'</div><div class="fh-coach-s">'+(t&&t.next?'<b>Next step: '+esc(t.next)+'</b><br>':'')+(t?t.matched+' of '+t.accounts+' accounts match the bank.':(bits.length?esc(bits.join(' · '))+'.':''))+'</div></div><button type="button" class="fh-btn" onclick="FinHome.act(\'fixnumbers\')">Fix</button>'+(list?'<div style="flex-basis:100%;min-width:0">'+list+'</div>':'')+'</section>';
  }
  function coachCard(c){
   if(!c)return '';

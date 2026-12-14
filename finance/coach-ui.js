@@ -433,6 +433,13 @@ function coachDismiss(){
   FinCoach.markRaised(st,f,todayISO());FinCoach.confirm(st);coachSave(st);coachRender();
 }
 function coachActionDone(id,where){coachActionSet(id,'completed','');toastMsg('Done ✓');coachActionBack(where);}
+/* Missed it: keep the action, start it fresh from today. Not a drop, so nothing is lost. */
+function coachActionMissed(id,where){
+  const st=coachState();let a;try{a=FinCoach.missAction(st,id,todayISO());}catch(e){toastMsg(e.message);return;}
+  coachSave(st);toastMsg('Fresh start from today ✓'+(a.missed>1?' (missed '+a.missed+' times)':''));
+  if(where==='home'){closeSheet();try{render();}catch(e){}return;}coachActionBack(where);
+}
+const coachActionSince=a=>a.restarted?'Fresh start '+FinDates.short(a.restarted)+(a.missed?' · missed '+a.missed+(a.missed===1?' time':' times'):''):(a.created?'Since '+FinDates.short(a.created):'');
 function coachDo(what){
   if(what==='sync'&&typeof finSyncNow==='function'){finSyncNow().then(()=>coachRender());return;}
   if(what==='review'){closeSheet();try{openDataReview();}catch(e){}}
@@ -595,6 +602,7 @@ function coachActionBack(where){
 function coachActionDropOpen(id,where){
   const st=coachState(),a=st.actions.find(x=>x.id===id);if(!a)return;
   $('sheet').innerHTML='<button class="close" onclick="closeSheet()">✕</button><h2>Drop this action?</h2><p class="f">'+esc(a.text)+'</p><div class="fh-mean-h">Why? Tap one, or say it in your own words</div>'
+   +'<button class="btn ghost" style="margin:0 0 10px" onclick="coachActionMissed(\''+esc(id)+'\',\''+esc(where||'')+'\')">↻ I just missed it: keep it, fresh start from today</button>'
    +'<div class="ck-chips">'+COACH_DROP_WHY.map(w=>'<button class="ck-chip" onclick="coachActionDropSave(\''+esc(id)+'\',\''+esc(where||'')+'\',\''+esc(w)+'\')">'+esc(w)+'</button>').join('')+'</div>'
    +'<div class="ck-note" style="margin:8px 0 10px"><textarea id="ck_drop_why" rows="2" maxlength="200" placeholder="Something else, in your own words"></textarea></div>'
    +'<button class="btn dark" onclick="coachActionDropSave(\''+esc(id)+'\',\''+esc(where||'')+'\',null)">Drop it</button><button class="btn ghost" style="margin-top:8px" onclick="coachActionBack(\''+esc(where||'')+'\'||\'list\')">Keep it</button>'
@@ -608,9 +616,9 @@ function coachActionDropSave(id,where,why){
 }
 function coachActionRow(a,where){
   const r=a.reviewId?FinCoach.reviewOf(coachState(),a.reviewId):null;
-  return '<div class="ck-act"><div class="ck-act-t">'+esc(a.text)+'<small>'+(a.created?'Since '+esc(FinDates.short(a.created)):'')+(a.seen>1?' · came up '+a.seen+' times':'')+(a.verdict==='kept'?' · ✅ on track':a.verdict==='missed'?' · ⚠️ not yet':'')+'</small>'
+  return '<div class="ck-act"><div class="ck-act-t">'+esc(a.text)+'<small>'+esc(coachActionSince(a))+(a.seen>1?' · came up '+a.seen+' times':'')+(a.verdict==='kept'?' · ✅ on track':a.verdict==='missed'?' · ⚠️ not yet':'')+'</small>'
    +(r?'<button class="fh-link" onclick="coachReviewView(\''+esc(r.id)+'\')">From your '+esc(r.title)+' on '+esc(FinDates.short(r.on))+' ›</button>':'')+'</div>'
-   +'<div class="ck-act-b"><button class="ck-done" onclick="coachActionDone(\''+esc(a.id)+'\',\''+where+'\')">✓ Done</button><button class="ck-drop" onclick="coachActionDropOpen(\''+esc(a.id)+'\',\''+where+'\')">Drop</button></div>'
+   +'<div class="ck-act-b"><button class="ck-done" onclick="coachActionDone(\''+esc(a.id)+'\',\''+where+'\')">✓ Done</button><button class="ck-drop" onclick="coachActionMissed(\''+esc(a.id)+'\',\''+where+'\')">↻ Missed it</button><button class="ck-drop" onclick="coachActionDropOpen(\''+esc(a.id)+'\',\''+where+'\')">Drop</button></div>'
    +coachReviewBlock(a.id,where,coachActionReviewFor(a,coachState()))+'</div>';
 }
 /* A small "How is it going?" check under each action: the facts we have, plus one tap for how it feels. */
@@ -638,7 +646,7 @@ function coachWinsHome(){
 }
 function coachActionsHome(){
   try{if(!coachOn())return null;const st=coachState(),ev=coachEvidence(),open=FinCoach.followUps(st,ev);if(!open.length)return null;
-    return{count:open.length,items:open.slice(0,FinCoach.isCalm(st)?FinCoach.CALM.homeActions:3).map(a=>({id:a.id,text:a.text,since:a.created?FinDates.short(a.created):'',seen:a.seen||1,verdict:a.verdict||null,rv:coachActionReviewFor(a,st,ev),review:a.reviewId&&FinCoach.reviewOf(st,a.reviewId)?a.reviewId:null}))};}catch(e){return null;}
+    return{count:open.length,items:open.slice(0,FinCoach.isCalm(st)?FinCoach.CALM.homeActions:3).map(a=>({id:a.id,text:a.text,since:a.created?FinDates.short(a.created):'',sinceText:coachActionSince(a),seen:a.seen||1,verdict:a.verdict||null,rv:coachActionReviewFor(a,st,ev),review:a.reviewId&&FinCoach.reviewOf(st,a.reviewId)?a.reviewId:null}))};}catch(e){return null;}
 }
 function coachActionsOpen(){
   const st=coachState(),open=FinCoach.followUps(st,coachEvidence()),done=st.actions.filter(a=>a.status==='completed'||a.status==='dismissed').slice(0,8);

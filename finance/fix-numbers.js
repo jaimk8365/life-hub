@@ -240,7 +240,10 @@ function trustData(){
 }
 window.trustData=trustData;
 /* The one line Home shows: green when everything passed, otherwise how many things to look at. */
-function trustHome(){try{const r=trustData();let next=null;try{next=window.fixGuideNext?window.fixGuideNext():null;}catch(e){}return{tone:r.tone,headline:r.headline,matched:r.matched,accounts:r.accountCount,next};}catch(e){return null;}}
+/* What the Home card shows: the same checks as Fix my numbers (so the numbers always agree), worst first, each one tappable. */
+function trustHome(){try{const r=trustData();let next=null;try{next=window.fixGuideNext?window.fixGuideNext():null;}catch(e){}
+  const rank={bad:0,warn:1},items=[].concat(r.all||[],(r.accounts||[]).flatMap(x=>x.checks.map(c=>({...c,acct:x.id,acctName:x.name})))).filter(c=>c.tone==='bad'||c.tone==='warn').sort((a,b)=>rank[a.tone]-rank[b.tone]);
+  return{tone:r.tone,headline:r.headline,matched:r.matched,accounts:r.accountCount,next,items:items.map(c=>({tone:c.tone,text:c.text,acct:c.acct||'',acctName:c.acctName||'',fix:c.fix||''}))};}catch(e){return null;}}
 window.trustHome=trustHome;
 const TRUST_ICON={good:'✅',warn:'⚠️',bad:'❌',note:'ℹ️'};
 const TRUST_FIX={sync:'Sync now',feed:'Bank feed settings',match:'Open',sortcheck:'Check them',misc:'Sort them',conflicts:'Review',statement:'Check a statement'};

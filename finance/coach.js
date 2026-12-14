@@ -433,6 +433,12 @@
   return n;
  }
  function openActions(st){return st.actions.filter(OPEN);}
+ /* Missed it: not dropped, not done. The action stays, with a fresh start from today and a count of the misses. */
+ function missAction(st,id,today){
+  const a=st.actions.find(x=>x.id===id);if(!a)throw Error('Action not found.');if(!OPEN(a))throw Error('This action is already finished.');
+  a.missed=(a.missed||0)+1;a.restarted=today;a.updated=today;a.rating=null;a.ratedOn=null;(a.misses=a.misses||[]).push(today);a.misses=a.misses.slice(-20);
+  return a;
+ }
  function setStatus(st,id,status,reason,today){
   if(!STATUSES.includes(status))throw Error('Unknown status.');
   const a=st.actions.find(x=>x.id===id);if(!a)throw Error('Action not found.');
@@ -464,8 +470,8 @@
     and Jaimi's own tap on how it is going. Facts only: nothing here changes a budget or moves money. */
  const RATINGS={good:'Going well',part:'Partly',no:'Not yet'};
  function actionReview(a,evidence,today){
-  const days=a.created&&today?Math.max(0,Math.round((Date.parse(today)-Date.parse(a.created))/864e5)):null;
-  const age=days==null?'':days===0?'Added today':days===1?'Open 1 day':'Open '+days+' days';
+  const from=a.restarted||a.created,days=from&&today?Math.max(0,Math.round((Date.parse(today)-Date.parse(from))/864e5)):null;
+  const age=days==null?'':a.restarted?(days===0?'Fresh start today':'Fresh start '+days+(days===1?' day':' days')+' ago'):days===0?'Added today':days===1?'Open 1 day':'Open '+days+' days';
   const spend=(evidence&&evidence.weekSpend)||{};
   let line='',tone='note';
   if(a.check&&a.check.type==='category-limit'){
@@ -602,6 +608,6 @@
  }
 
  return{limitAdvice,archiveReview,reviewOf,anytimeDue,tidyActions,openActions,buildWeekPlan,planOf,savePlan,tickPlanItem,updatePlanItem,addPlanItem,removePlanItem,planProgress,planImpact,overDetail,NOTE_TAGS,addNote,notesFor,noteMark,available,storeKey,emptyState,reviewsDue,planSession,STEPS,start,confirm,skip,back,pause,finish,findDuplicates,dataCheck,position,incomeCheck,protect,allocate,savingsSuggestions,
-  ESSENTIAL,MARKS,leaks,pickLeak,markRaised,mark,weeklyTotals,realityCheck,goalImpact,message,addAction,setStatus,followUps,actionReview,rateAction,RATINGS,dataGate,DATA_GATE,actionTopic,weeklyWins,isCalm,CALM,reminder,reminded,aud,
+  ESSENTIAL,MARKS,leaks,pickLeak,markRaised,mark,weeklyTotals,realityCheck,goalImpact,message,addAction,setStatus,missAction,followUps,actionReview,rateAction,RATINGS,dataGate,DATA_GATE,actionTopic,weeklyWins,isCalm,CALM,reminder,reminded,aud,
   defaultPrefs,setPrefs,copilotNote,payWindow,expectedPays,receivedPays,protectPlan,weekReview,monthReview,lastDayOfMonth,prevMonth};
 });
