@@ -158,3 +158,14 @@ export function shortName(note) {
   const s = String(note || '').replace(/\b(V\d{4}|EFTPOS|POS|VISA|DEBIT|PURCHASE|CARD)\b/gi, ' ').replace(/\b\d{1,2}\/\d{1,2}\b/g, ' ').replace(/\b\d{3,}\b/g, ' ').replace(/\s+/g, ' ').trim();
   return s ? s.toLowerCase().replace(/\b[a-z]/g, c => c.toUpperCase()).slice(0, 40) : 'Gift';
 }
+/* Birthday payments from Finance: a person's own category (Thea, Levi), or "*" for everyone else. Last 12 months. */
+export function birthdayFin(items, person, today) {
+  const since = (+today.slice(0, 4) - 1) + today.slice(4), who = String(person || '*').toLowerCase();
+  const list = (items || []).filter(x => x && x.kind === 'birthday' && String(x.person || '*').toLowerCase() === who && x.date > since && x.date <= today);
+  return { total: Math.round(list.reduce((s, x) => s + spendOf(x), 0) * 100) / 100, list: list.slice().sort((a, b) => b.date.localeCompare(a.date)) };
+}
+/* Money put aside in Finance for this tracker (sinking funds you ticked "show in tracker"). */
+export function fundsFor(funds, kind, person) {
+  const list = (funds || []).filter(f => f && f.kind === kind && (kind !== 'birthday' || String(f.person || '*').toLowerCase() === String(person || '*').toLowerCase()));
+  return { saved: Math.round(list.reduce((s, f) => s + (+f.saved || 0), 0) * 100) / 100, target: Math.round(list.reduce((s, f) => s + (+f.target || 0), 0) * 100) / 100, list };
+}

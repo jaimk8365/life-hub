@@ -179,11 +179,30 @@
   h+='<div class="dp-stats" style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin:10px 0"><div class="dp-stat" style="background:#eef4fb;border-radius:12px;padding:10px;text-align:center"><b style="display:block;font-size:17px">'+money0(r.budget)+'</b><span class="fx-small">Budget</span></div><div class="dp-stat" style="background:#fbeee8;border-radius:12px;padding:10px;text-align:center"><b style="display:block;font-size:17px">'+money0(r.actual)+'</b><span class="fx-small">Spent</span></div><div class="dp-stat" style="background:'+(r.left<0?'#fde4df':'#e3f4ea')+';border-radius:12px;padding:10px;text-align:center"><b style="display:block;font-size:17px">'+money0(Math.abs(r.left))+'</b><span class="fx-small">'+(r.left<0?'Over':'Left')+'</span></div></div>';
   h+=(r.actual>r.expected+1?'<div class="bk-warn">At this point you would expect to have spent about '+money0(r.expected)+'. You are '+money0(r.actual-r.expected)+' ahead of that.</div>':'<div class="bk-ok">On track: about '+money0(r.expected)+' expected by now, '+money0(r.actual)+' spent.</div>');
   h+='<p class="fx-small" style="margin:10px 0 0">Tap a line to see its payments. The dark tick shows where you should be by today.</p>';
-  h+=r.rows.map(x=>{const w=x.budget>0?Math.min(100,x.actual/x.budget*100):100;return '<div class="bv-row" onclick="typeof openCatDrill===\'function\'&&openCatDrill(\''+e(x.id)+'\')"><span style="font-size:20px">'+e(x.e||'•')+'</span><span><b>'+e(x.n)+'</b></span><span><b>'+money0(x.actual)+'</b> <span class="fx-small">of '+(x.budget>0?money0(x.budget):'no budget')+'</span></span>'
+  h+=r.rows.map(x=>{const w=x.budget>0?Math.min(100,x.actual/x.budget*100):100;return '<div class="bv-row" onclick="typeof openCatDrill===\'function\'&&openCatDrill(\''+e(x.id)+'\')"><span style="font-size:20px">'+e(x.e||'•')+'</span><span><b>'+e(x.n)+'</b> <button type="button" title="Edit category" onclick="event.stopPropagation();typeof catPopup===\'function\'&&catPopup(\''+e(x.id)+'\')" style="border:0;background:transparent;cursor:pointer;font-size:13px">✏️</button></span><span><b>'+money0(x.actual)+'</b> <span class="fx-small">of '+(x.budget>0?money0(x.budget):'no budget')+'</span></span>'
    +'<div class="bv-bar"><i style="width:'+w+'%;background:'+col[x.status]+'"></i>'+(x.budget>0?'<b style="left:'+Math.min(100,r.pace*100)+'%"></b>':'')+'</div>'
    +'<small>'+(x.status==='over'?'⚠️ '+money0(-x.left)+' over':x.status==='pace'?'Ahead of pace · '+money0(x.left)+' left':x.status==='nobudget'?'Not in your budget':money0(x.left)+' left')+'</small></div>';}).join('');
   if(!r.rows.length)h+='<p>Nothing spent and no budgets for this period yet.</p>';
   $$('sheet').innerHTML=h;openSheet();
  }
- Object.assign(window,{bucketsOpen,bucketPaid,bvaOpen});
+ /* 🐕 Luna: everything in the Luna section (food, vet, other), what is budgeted, and money put aside for her. */
+ function lunaOpen(){
+  const t=today(),ov=(()=>{try{return load('fin_cat_groups_v1',{})||{};}catch(_){return {};}})();
+  const lc=(CATS||[]).filter(c=>FinCats.groupOf(c,ov)==='luna'),ids=new Set(lc.map(c=>c.id));
+  const y=+t.slice(0,4),m=+t.slice(5,7),fy=(m>=7?y:y-1)+'-07-01',mo=t.slice(0,8)+'01';
+  const pays=(TXNS||[]).filter(x=>x&&!x.deleted&&ids.has(x.cat)&&x.date<=t).sort((a,b)=>String(b.date).localeCompare(String(a.date)));
+  const sum=(from)=>pays.filter(x=>x.date>=from).reduce((s,x)=>s-(+x.amount||0),0);
+  const lines=[];(BUDGET||[]).forEach(g=>(g.items||[]).forEach(i=>{if(ids.has(i.category))lines.push(B.lineInfo(i,t));}));
+  let funds=[];try{funds=FinCats.fundShow(FUNDS,catFundShow()).filter(f=>f.kind==='luna');}catch(_){}
+  if(!funds.length)try{funds=(FUNDS||[]).filter(f=>/luna|dog|pet/i.test(f.name||'')&&!f.archived).map(f=>({name:f.name,saved:+f.saved||0,target:+f.annual||0}));}catch(_){}
+  let h='<button class="close" onclick="closeSheet()">✕</button><h2>🐕 Luna</h2><p class="fx-small" style="font-size:14px">Everything Luna costs, from the Luna categories, plus money put aside for her.</p>';
+  h+='<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin:10px 0">'+[[money0(sum(mo)),'This month'],[money0(sum(fy)),'This financial year'],[money0(lines.reduce((s,l)=>s+l.mo,0)),'Budget a month']].map(([v,l])=>'<div style="background:#f3ecfb;border-radius:12px;padding:10px;text-align:center"><b style="display:block;font-size:17px">'+v+'</b><span class="fx-small">'+l+'</span></div>').join('')+'</div>';
+  if(funds.length)h+='<div class="bk-ok">🐖 Put aside: '+funds.map(f=>e(f.name)+' <b>'+money0(f.saved)+'</b>'+(f.target?' of '+money0(f.target):'')).join(' · ')+'</div>';
+  h+='<div class="cs-sec" style="margin-top:12px;font-weight:800">By category</div>'+lc.map(c=>{const a=pays.filter(x=>x.cat===c.id&&x.date>=fy).reduce((s,x)=>s-(+x.amount||0),0);return '<div class="bk-li" onclick="typeof openCatDrill===\'function\'&&openCatDrill(\''+e(c.id)+'\')" style="cursor:pointer"><span>'+e((c.e||'')+' '+c.n)+' <button type="button" title="Edit category" onclick="event.stopPropagation();typeof catPopup===\'function\'&&catPopup(\''+e(c.id)+'\')" style="border:0;background:transparent;cursor:pointer;font-size:13px">✏️</button></span><span>'+money(a)+'</span><small>This financial year</small></div>';}).join('');
+  if(lines.length)h+='<div class="cs-sec" style="margin-top:12px;font-weight:800">Budgeted</div>'+lines.map(l=>'<div class="bk-li"><span>'+e(l.name)+(l.how==='dd'?'<span class="bk-tag bk-dd">Direct debit</span>':l.how==='manual'?'<span class="bk-tag bk-me">I pay it</span>':'')+'</span><span>'+money(l.amt)+'</span><small>'+e(fname(l.freq))+(l.due?' · next '+e(day(l.due)):'')+'</small></div>').join('');
+  h+='<div class="cs-sec" style="margin-top:12px;font-weight:800">Latest payments</div>'+(pays.length?pays.slice(0,8).map(x=>'<div class="bk-li"><span>'+e(x.userNote||x.note||'')+'</span><span>'+money(-x.amount)+'</span><small>'+e(day(x.date))+' · '+e((CATS.find(c=>c.id===x.cat)||{}).n||'')+'</small></div>').join(''):'<p class="fx-small">No Luna payments yet. Put her payments in the Luna categories (or set it up in Categories).</p>');
+  if(!lc.length)h+='<button class="btn dark" style="width:100%;margin-top:10px" onclick="catManagerOpen()">📂 Set up Luna categories</button>';
+  $$('sheet').innerHTML=h;openSheet();
+ }
+ Object.assign(window,{bucketsOpen,bucketPaid,bvaOpen,lunaOpen});
 })();

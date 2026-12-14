@@ -662,6 +662,15 @@
   let booted = false, navTouched = false;
   // a tap on any menu button before start-up finishes wins: start-up never pulls you back to where it wanted to open
   document.addEventListener('pointerdown', e => { if (!booted && e.target && e.target.closest && e.target.closest('button,a')) navTouched = true; }, true);
+  /* Screens another window can ask Finance to open. Only these names, never anything from the address bar itself. */
+  const WIN_ACTS={cats:'catManagerOpen',buckets:'bucketsOpen',bva:'bvaOpen',luna:'lunaOpen',debts:'debtOpen',sync:'syncAdviceOpen',fix:'fixOpen',afford:'openAffordabilityCheck'};
+  function runWinAct(tab,act){
+    if(tab!=='finance')return;let tries=0;
+    const go=()=>{const w=document.getElementById('f-finance')?.contentWindow;let ok=false;
+      try{if(act.startsWith('cat:')&&typeof w.catEditOpen==='function'&&typeof w.render==='function'&&w.document.getElementById('sheet')){w.catEditOpen(act.slice(4));ok=!!(w.document.getElementById('sheet').innerText||'').trim();}else if(WIN_ACTS[act]&&typeof w[WIN_ACTS[act]]==='function'){w[WIN_ACTS[act]]();ok=true;}}catch(e){}
+      if(!ok&&++tries<40)setTimeout(go,500);};
+    setTimeout(go,1500);
+  }
   const boot = () => {
     if (booted) return;
     booted = true;
@@ -673,6 +682,9 @@
     const query=new URLSearchParams(location.search);
     const requested=query.get('tab')==='copilot'?location.hash.slice(1)||'now':null;
     if(requested){showCopilot(requested);return;}
+    // A section opened in its own window (?tab=…&win=1&act=…): open it, then run the asked-for screen once Finance is ready.
+    const qtab=query.get('tab');
+    if(qtab&&qtab!=='copilot'&&Object.prototype.hasOwnProperty.call(SRC,qtab)){show(qtab);const act=query.get('act');if(act)runWinAct(qtab,act);return;}
     if(query.get('tab')==='finance'){show('finance');return;}
     if(query.get('tab')==='money'){financeQuick(true);return;}
     // Coming back after a break (3 hours or more): land on your day, not wherever you were. Mornings open Today, later opens Now.
@@ -901,7 +913,7 @@
       const rd=k=>{try{return JSON.parse(localStorage.getItem(k)||'null');}catch(e){return null;}},on=!!localStorage.getItem('hub_key');
       const occ=(rd('occ_fin_v1')||{}).items||[],S=rd('occ_v1')||{},done=new Set();
       ['christmas','easter'].forEach(k=>Object.values(S[k]||{}).forEach(ev=>{Object.keys(ev.finAlloc||{}).forEach(x=>done.add(k+':'+x));(ev.finSkip||[]).forEach(x=>done.add(k+':'+x));}));
-      const nOcc=on?occ.filter(x=>!done.has(x.kind+':'+x.id)).length:0;
+      const nOcc=on?occ.filter(x=>(x.kind==='christmas'||x.kind==='easter')&&!done.has(x.kind+':'+x.id)).length:0;
       const trips=((rd('trip_v1')||{}).trips)||[],tdone=new Set();trips.forEach(t=>{(t.payments||[]).forEach(p=>p.finId&&tdone.add(t.id+':'+p.finId));(t.finSkip||[]).forEach(x=>tdone.add(t.id+':'+x));});
       const nTrip=on?((rd('trip_fin_v1')||{}).items||[]).filter(x=>trips.some(t=>String(t.id)===String(x.tripId))&&!tdone.has(x.tripId+':'+x.id)).length:0;
       document.querySelectorAll('[data-occ-count]').forEach(b=>{b.textContent=String(Math.min(nOcc,99));b.hidden=!nOcc;b.title=nOcc?nOcc+' payments from Finance to sort':'';});
@@ -977,5 +989,21 @@
 <script src="./sync.js"></script>
 <script src="./family-sync.js"></script>
 <script>try{startFamilySync();}catch(e){}</script>
+<button type="button" id="b-newwin" title="Open this section in a new window" aria-label="Open this section in a new window" onclick="lhNewWindow()">⧉ New window</button>
+<style>#b-newwin{position:fixed;right:16px;bottom:74px;z-index:50;height:36px;padding:0 12px;font-weight:700;border-radius:12px;border:1px solid rgba(21,56,77,.18);background:#fff;box-shadow:0 2px 8px rgba(0,0,0,.12);font-size:13px;cursor:pointer;display:none}@media (min-width:760px) and (hover:hover),(min-width:760px) and (pointer:fine),(min-width:820px){#b-newwin{display:block}}body.lh-win #b-newwin{display:none}</style>
+<script>
+/* ⧉ Open the section you are on in its own window (laptop, iPad). Hidden on phones. */
+function lhNewWindow(){let tab='hub';try{tab=localStorage.getItem('lifehub_tab')||'hub';}catch(e){}
+  const url=location.pathname+'?tab='+encodeURIComponent(tab==='copilot'?'hub':tab)+'&win=1';window.open(url,'lifehub-'+tab+'-'+Date.now(),'popup,width=640,height=920');}
+(function(){
+  const q=new URLSearchParams(location.search);if(q.get('win')==='1')document.body.classList.add('lh-win');
+  /* Two windows: when Finance changes in one, the other reloads its Finance before you carry on there. */
+  const ME=Math.random().toString(36).slice(2);let stale=false;
+  window.addEventListener('finance-storage-commit',ev=>{try{if(ev.detail&&ev.detail.source==='sync')return;localStorage.setItem('lh_fin_commit',Date.now()+':'+ME);}catch(e){}});
+  window.addEventListener('storage',ev=>{if(ev.key==='lh_fin_commit'&&ev.newValue&&!ev.newValue.endsWith(':'+ME))stale=true;});
+  const fresh=()=>{if(!stale||document.hidden)return;stale=false;const f=document.getElementById('f-finance');if(f&&f.src){try{f.contentWindow.location.reload();}catch(e){f.src=f.src;}}};
+  window.addEventListener('focus',fresh);document.addEventListener('visibilitychange',fresh);
+})();
+</script>
 </body>
 </html>

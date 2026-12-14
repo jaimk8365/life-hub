@@ -64,3 +64,40 @@ test('Check all my accounts: tick which saved files to check', ()=>{
   const sw=readFileSync(new URL('../sw.js',import.meta.url),'utf8');assert.ok(sw.includes('./finance/buckets.js'));
   assert.ok(readFileSync(new URL('../index.html',import.meta.url),'utf8').includes('<script src="./finance/sync-advice.js"></script>\n<script src="./sync.js"></script>'));
 });
+
+/* ---------- Celebrations, holidays & Luna categories ---------- */
+test('sections: Celebrations, Holidays & trips and Luna exist; pets sits in Luna, travel in trips', ()=>{
+  const C=require('../finance/categories.js');
+  const ids=C.GROUPS.map(g=>g.id);assert.ok(['celebrate','trips','luna'].every(x=>ids.includes(x)));
+  assert.equal(C.groupOf({id:'pets'}),'luna');assert.equal(C.groupOf({id:'travel'}),'trips');
+});
+test('life plan: reuses what exists, makes the rest, Thea and Levi each their own, funds never linked as spending', ()=>{
+  const C=require('../finance/categories.js');
+  const r=C.lifePlan({cats:[{id:'custom_christmas',n:'Christmas'},{id:'fund_f1',n:'Christmas (fund)',fund:'f1'},{id:'custom_bali_trip',n:'Bali trip'},{id:'pets',n:'Pets'}],links:{fund_f1:{kind:'christmas'}},trips:[{id:'t1',name:'Bali Family Trip 2027',emoji:'🌴'}]});
+  const by=n=>r.plan.find(x=>(x.make&&x.make.n===n)||x.n===n);
+  assert.equal(by('Christmas').use,'custom_christmas');assert.deepEqual(by('Christmas').link,{kind:'christmas'});
+  assert.deepEqual(by('Birthday · Thea').link,{kind:'birthday',person:'Thea'});assert.deepEqual(by('Birthday · Levi').link,{kind:'birthday',person:'Levi'});
+  assert.equal(by('Bali trip').use,'custom_bali_trip');assert.equal(by('Bali trip').link.id,'t1');
+  assert.equal(by('Pets').rename,'Luna · other');assert.equal(by('Pets').g,'luna');
+  assert.ok(!r.plan.some(x=>x.use==='fund_f1'));assert.deepEqual(r.funds,[{fund:'fund_f1',show:{kind:'christmas'}}]);
+});
+test('same name twice is found (case, emoji, plural); a fund and a spending category are not duplicates', ()=>{
+  const C=require('../finance/categories.js');
+  const d=C.catDupes([{id:'a',n:'Christmas'},{id:'custom_b',n:'🎄 christmas'},{id:'fund_x',n:'Christmas (fund)',fund:'x'},{id:'c',n:'Gifts'},{id:'custom_d',n:'Gift'},{id:'e',n:'Eating Out'}]);
+  assert.deepEqual(d.map(l=>l.map(c=>c.id)),[['a','custom_b'],['c','custom_d']]);
+});
+test('birthday payments and money put aside reach the trackers', async ()=>{
+  const C=require('../finance/categories.js');
+  const r=C.linkedPayments([{id:1,cat:'custom_thea',amount:-40,date:'2026-12-01',note:'KMART'}],[{id:'custom_thea',n:'Birthday · Thea'}],{custom_thea:{kind:'birthday',person:'Thea'}},[],null);
+  assert.equal(r.occ[0].kind,'birthday');assert.equal(r.occ[0].person,'Thea');
+  const fs=C.fundShow([{id:'f1',name:'Christmas',saved:450,annual:2400},{id:'f2',name:'Bali',saved:900}],{fund_f1:{kind:'christmas'},fund_f2:{kind:'trip',id:'t1'}});
+  assert.deepEqual(fs.map(f=>[f.kind,f.saved,f.tripId||'']),[['christmas',450,''],['trip',900,'t1']]);
+  const O=await import('../occasions/core.mjs');
+  assert.equal(O.birthdayFin(r.occ,'thea','2026-12-15').total,40);assert.equal(O.birthdayFin(r.occ,'*','2026-12-15').total,0);
+  assert.equal(O.fundsFor(fs,'christmas').saved,450);
+  const T=await import('../travel/core.mjs');assert.equal(T.fundsFor(fs,{id:'t1'}).saved,900);
+});
+test('Home has Can I afford this; More has Luna, buckets and budget vs actual', ()=>{
+  const h=readFileSync(new URL('../finance/home-redesign.js',import.meta.url),'utf8'),g=readFileSync(new URL('../finance/phase-glue.js',import.meta.url),'utf8');
+  assert.match(h,/affordHtml\(d\)/);assert.match(h,/a:'luna'/);assert.match(g,/luna:'lunaOpen'/);
+});

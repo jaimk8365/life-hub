@@ -70,13 +70,16 @@
   {id:'fixed',n:'Fixed expenses',e:'📄'},
   {id:'loans',n:'Loans (repayments, interest & fees)',e:'🏦'},
   {id:'lifestyle',n:'Lifestyle',e:'✨'},
+  {id:'celebrate',n:'Celebrations',e:'🎉'},
+  {id:'trips',n:'Holidays & trips',e:'✈️'},
+  {id:'luna',n:'Luna',e:'🐕'},
   {id:'allocated',n:'Allocated money (funds & savings)',e:'🐖'},
   {id:'transfers',n:'Internal transfers & income',e:'🔄'},
   {id:'other',n:'Other',e:'🧾'}
  ];
- const DEFAULT_GROUP={groceries:'essentials',fuel:'essentials',medical:'essentials',pets:'essentials',kids:'essentials',home:'essentials',car:'essentials',
+ const DEFAULT_GROUP={groceries:'essentials',fuel:'essentials',medical:'essentials',pets:'luna',kids:'essentials',home:'essentials',car:'essentials',
   insurance:'fixed',subs:'fixed',rego:'fixed',rates:'fixed',loan:'loans',union:'fixed',internet:'fixed',phone:'fixed',bnpl:'fixed',
-  eating:'lifestyle',personal:'lifestyle',fitness:'lifestyle',shopping:'lifestyle',clothing:'lifestyle',travel:'lifestyle',
+  eating:'lifestyle',personal:'lifestyle',fitness:'lifestyle',shopping:'lifestyle',clothing:'lifestyle',travel:'trips',
   savings:'allocated',income:'transfers',transfer:'transfers',refund:'transfers',cash:'transfers',work:'other',other:'other'};
  const GROUP_IDS=new Set(GROUPS.map(g=>g.id));
  function groupOf(c,overrides){
@@ -121,10 +124,39 @@
   (txns||[]).forEach(t=>{
    const l=t&&!t.deleted&&links&&links[t.cat];if(!l||!/^\d{4}-\d{2}-\d{2}$/.test(t.date||'')||!Number.isFinite(+t.amount)||!+t.amount||(since&&t.date<since))return;
    const it={id:String(t.id),date:t.date,amount:Math.round(+t.amount*100)/100,note:String(t.userNote||t.note||'').slice(0,80),cat:t.cat,catName:name(t.cat),acct:acct(t.acct)};
-   if(l.kind==='trip'&&l.id)out.trip.push({...it,tripId:String(l.id)});else if(l.kind==='christmas'||l.kind==='easter')out.occ.push({...it,kind:l.kind});
+   if(l.kind==='trip'&&l.id)out.trip.push({...it,tripId:String(l.id)});else if(l.kind==='christmas'||l.kind==='easter')out.occ.push({...it,kind:l.kind});else if(l.kind==='birthday')out.occ.push({...it,kind:'birthday',person:String(l.person||'*')});
   });
   const by=(a,b)=>a.date.localeCompare(b.date)||a.id.localeCompare(b.id);out.occ.sort(by);out.trip.sort(by);return out;
  }
- const api={EXTRA,EMOJI,fundCats,loanCats,loanKind,loanSort,sync,makeCustom,setNote,GROUPS,DEFAULT_GROUP,groupOf,grouped,optionsHtml,fundDupes,mergeFunds,applyNames,reassign,linkedPayments};
+ /* ---- Tidy: categories with the same name (ignoring case, emoji, "s" and "&"), funds compared only with funds ---- */
+ const norm=n=>String(n||'').toLowerCase().replace(/\(fund\)/g,'').replace(/[^a-z0-9]+/g,' ').trim().split(' ').map(w=>w.length>3?w.replace(/s$/,''):w).filter(w=>w&&w!=='and').join(' ');
+ function catDupes(cats){const by=new Map();(cats||[]).filter(c=>c&&c.id!=='other'&&!c.loan).forEach(c=>{const k=(c.fund!=null||String(c.id).startsWith('fund_')?'F:':'C:')+norm(c.n);if(!by.has(k))by.set(k,[]);by.get(k).push(c);});return [...by.values()].filter(l=>l.length>1);}
+ /* ---- Celebrations, holidays and Luna: what to make, move or link. Pure: returns a plan; nothing is changed here.
+    Spending categories get the tracker link; a sinking fund (money put aside) is never linked as spending:
+    it gets "show what I put aside" instead. ---- */
+ function lifePlan({cats,links,trips,people}){
+  cats=cats||[];links=links||{};const plan=[],taken=new Set();
+  const spend=cats.filter(c=>c&&c.id!=='other'&&c.fund==null&&!String(c.id).startsWith('fund_')&&!c.loan&&!c.debt);
+  const find=(re,not)=>spend.find(c=>!taken.has(c.id)&&re.test(c.n)&&!(not&&not.test(c.n)));
+  const want=(n,e,g,re,link,not)=>{const hit=find(re,not);if(hit){taken.add(hit.id);plan.push({use:hit.id,n:hit.n,g,link});}else plan.push({make:{n,e,g},link});};
+  want('Christmas','🎄','celebrate',/christmas|xmas/i,{kind:'christmas'});
+  want('Easter','🐣','celebrate',/easter/i,{kind:'easter'});
+  const kids=(people||[]).filter(p=>/^(thea|levi)$/i.test(String(p).trim()));
+  ['Thea','Levi'].forEach(k=>want('Birthday · '+k,'🎂','celebrate',new RegExp('\\b'+k+'\\b','i'),{kind:'birthday',person:k},/luna/i));
+  void kids;
+  want('Birthdays · family & friends','🎁','celebrate',/birthday|bday/i,{kind:'birthday',person:'*'},/thea|levi/i);
+  (trips||[]).forEach(t=>{const w=String(t.name||'').split(/\s+/).find(x=>x.length>=4&&!/^(trip|family|holiday|\d+)$/i.test(x))||t.name;want(w+' trip',t.emoji||'✈️','trips',new RegExp(String(w).replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'i'),{kind:'trip',id:String(t.id),name:t.name});});
+  want('Camping','⛺','trips',/camp/i,null);
+  want('Holidays · other','🧳','trips',/^(travel|holiday|holidays|holidays · other)$/i,null);
+  want('Luna food','🦴','luna',/luna.*food|dog food/i,{kind:'luna'});
+  want('Luna vet & medicine','🩺','luna',/luna.*(vet|med)|^vet/i,{kind:'luna'});
+  const pets=spend.find(c=>c.id==='pets');if(pets&&!taken.has('pets'))plan.push({use:'pets',n:pets.n,g:'luna',link:{kind:'luna'},rename:'Luna · other'});
+  // a fund that was linked as spending (yesterday's quick setup) loses that link and shows its money in the tracker instead
+  const funds=[];Object.keys(links).forEach(id=>{const c=cats.find(x=>x.id===id);if(c&&(c.fund!=null||String(id).startsWith('fund_')))funds.push({fund:id,show:links[id]});});
+  return {plan,funds};
+ }
+ /* Money put aside for a tracker: { fundCatId: {kind, id?, person?} } → [{kind, tripId?, person?, name, saved, target}] */
+ function fundShow(funds,show,alertFn,today){const out=[];(funds||[]).forEach(f=>{const s=show&&show['fund_'+f.id];if(!s||f.archived)return;let al=null;try{al=alertFn?alertFn(f,today):null;}catch(_){}const dipped=Math.round((f.dips||[]).filter(d=>!today||(Date.parse(today)-Date.parse(d.date))/864e5<=60).reduce((x,d)=>x+(+d.amt||0),0)*100)/100;out.push({kind:s.kind,tripId:s.kind==='trip'?String(s.id||''):undefined,person:s.kind==='birthday'?String(s.person||'*'):undefined,name:f.name,emoji:f.emoji||'🐖',saved:Math.round((+f.saved||0)*100)/100,target:Math.round((+f.annual||+f.target||0)*100)/100,due:f.due||null,dipped,alert:al&&(al.short||al.late)?{msg:al.msg,tip:al.tip}:null});});return out;}
+ const api={EXTRA,EMOJI,fundCats,loanCats,loanKind,loanSort,sync,makeCustom,setNote,GROUPS,DEFAULT_GROUP,groupOf,grouped,optionsHtml,fundDupes,mergeFunds,applyNames,reassign,linkedPayments,catDupes,lifePlan,fundShow,norm};
  if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.FinCats=api;
 })(typeof window!=='undefined'?window:globalThis);

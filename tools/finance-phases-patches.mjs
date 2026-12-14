@@ -214,6 +214,11 @@ function bucketsPatch(s){
   const dp='<script src="../finance/debt-plans.js?v=20261214"></script>';
   return once(s,dp,'<script src="../finance/buckets.js?v=20261215"></script>\n'+dp,'buckets script');
 }
+/* 15 Dec 2026: allocated money keeps itself up to date (top-ups, dips, alerts, J and M spending money). */
+function fundLedgerPatch(s){
+  const bk='<script src="../finance/buckets.js?v=20261215"></script>';
+  return once(s,bk,'<script src="../finance/fund-ledger.js?v=20261215"></script>\n'+bk,'fund ledger script');
+}
 export function patchPhasesFinance(source){
   let s=source;
   s=phase3(s);
@@ -241,5 +246,6 @@ export function patchPhasesFinance(source){
   s=overridePatch(s);
   s=debtSyncPatch(s);
   s=bucketsPatch(s);
+  s=fundLedgerPatch(s);
   return bump(s);
 }

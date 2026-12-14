@@ -26,7 +26,16 @@
   sel.insertAdjacentHTML('beforeend',FinCats.grouped(list,overrides()).map(g=>'<optgroup label="'+e(g.e+' '+g.n)+'">'+g.cats.map(c=>'<option value="'+e(c.id)+'">'+e(label.get(String(c.id))||((c.e||'')+' '+c.n))+'</option>').join('')+'</optgroup>').join(''));
   after.forEach(o=>sel.appendChild(o));
   sel.value=selected;
+  // a small ✏️ next to every category picker: edit the chosen category, or add one, in its own window
+  if(!sel.nextElementSibling||!sel.nextElementSibling.classList||!sel.nextElementSibling.classList.contains('cat-pen'))sel.insertAdjacentHTML('afterend','<button type="button" class="cat-pen" title="Edit or add a category (opens a new window)" aria-label="Edit or add a category" onclick="catPopup(this.previousElementSibling&&this.previousElementSibling.value)" style="border:1px solid rgba(21,56,77,.18);background:#fff;border-radius:10px;padding:4px 10px;margin:6px 0 0;font-size:13px;cursor:pointer;width:auto!important;display:inline-block">✏️ Edit / add</button>');
  }
+ /* Opens the category editor in a new window (laptop, iPad) or a new tab (phone). */
+ function catPopup(id){
+  const act=id&&!/^(|__new|__oneoff|other)$/.test(String(id))?'cat:'+id:'cats';
+  let url;try{url=new URL('../index.html?tab=finance&win=1&act='+encodeURIComponent(act),location.href).href;}catch(_){url='../index.html?tab=finance&win=1&act='+encodeURIComponent(act);}
+  const w=window.open(url,'lifehub-cat','popup,width=520,height=860');if(!w){if(act.startsWith('cat:'))editOpen(act.slice(4));else open();}
+ }
+ window.catPopup=catPopup;
  /* ---- Chip grids (Add / Edit a payment): a small heading for each section ---- */
  function regroupGrid(grid){
   if(!grid||grid.querySelector('.cg-h'))return;
@@ -97,10 +106,12 @@
   const ov=overrides(),dupes=FinCats.fundDupes(typeof FUNDS!=='undefined'?FUNDS:[]);
   let h='<button class="close" onclick="closeSheet()">✕</button><h2>📂 Categories</h2><p>Every category sits in a section, so the lists are shorter. Move one by changing its section.</p>';
   if(dupes.length)h+='<div class="cs-sec">Doubled up</div>'+dupes.map(list=>{const keep=list[0];return list.slice(1).map(d=>'<div class="cs-dupe"><p><b>'+e((keep.emoji||'🪙')+' '+keep.name)+'</b> is here twice ('+(typeof AUD0==='function'?AUD0(+keep.saved||0)+' and '+AUD0(+d.saved||0):'')+' saved). Merge them? Payments, saved money and budget lines all move to one.</p><button class="btn dark" onclick="catMergeFunds(\''+e(keep.id)+'\',\''+e(d.id)+'\')">Merge into one</button></div>').join('');}).join('');
-  const L=links(),noLinks=!Object.values(L).some(l=>l&&l.kind==='christmas')||!Object.values(L).some(l=>l&&l.kind==='trip');
-  if(noLinks)h+='<div class="cs-dupe" style="border-style:solid"><p><b>🔗 Link Christmas and your trips</b><br>Payments in a linked category show up in 🎄 Christmas or ✈️ Travel, ready for you to say what each one was for.</p><button class="btn" onclick="catQuickLinks()">✨ Set up Christmas & Bali</button></div>';
+  const L=links(),lp=lifeChanges();
+  if(lp.length)h+='<div class="cs-dupe" style="border-style:solid"><p><b>✨ Celebrations, holidays & Luna</b><br>Neat sections for 🎉 Christmas, Easter and birthdays (Thea and Levi each get their own), ✈️ holidays and trips, and 🐕 Luna. Each is linked to its tracker. Money you put aside stays in Allocated money.</p><button class="btn" onclick="catLifeSetup()">✨ Set it up ('+lp.length+' change'+(lp.length===1?'':'s')+')</button></div>';
+  const cd=FinCats.catDupes(cats()).filter(l=>l.some(c=>String(c.id).startsWith('custom_')));
+  if(cd.length)h+='<div class="cs-sec">Same name twice</div>'+cd.map(l=>{const keep=l.find(c=>!String(c.id).startsWith('custom_'))||l[0];return l.filter(c=>c!==keep&&String(c.id).startsWith('custom_')).map(d=>'<div class="cs-dupe"><p><b>'+e((d.e||'')+' '+d.n)+'</b> and <b>'+e((keep.e||'')+' '+keep.n)+'</b> look the same. Merge them? Its payments and budget lines move to '+e(keep.n)+'.</p><button class="btn dark" onclick="catMergeSame(\''+e(keep.id)+'\',\''+e(d.id)+'\')">Merge into one</button></div>').join('');}).join('');
   h+='<p class="fx-small" style="margin:6px 2px 0">Tap a category to rename it, change its emoji, link it, or delete it.</p>';
-  FinCats.grouped(cats().filter(c=>c.id!=='other'),ov).forEach(g=>{h+='<div class="cs-sec">'+e(g.e+' '+g.n)+'</div>'+g.cats.map(c=>'<div class="cs-row"><button type="button" class="cs-name" onclick="catEditOpen(\''+e(c.id)+'\')">'+e((c.e||'')+' '+c.n)+(L[c.id]?'<small class="cs-link">🔗 '+e(linkName(L[c.id]))+'</small>':'')+'</button>'+groupSelect(c.id,FinCats.groupOf(c,ov))+'</div>').join('');});
+  FinCats.grouped(cats().filter(c=>c.id!=='other'),ov).forEach(g=>{h+='<div class="cs-sec">'+e(g.e+' '+g.n)+'</div>'+g.cats.map(c=>'<div class="cs-row"><button type="button" class="cs-name" onclick="catEditOpen(\''+e(c.id)+'\')">'+e((c.e||'')+' '+c.n)+(L[c.id]?'<small class="cs-link">🔗 '+e(linkName(L[c.id]))+'</small>':fshow()[c.id]?'<small class="cs-link">🐖 shown in '+e(linkName(fshow()[c.id]))+'</small>':'')+'</button>'+groupSelect(c.id,FinCats.groupOf(c,ov))+'</div>').join('');});
   addEmoji='🧾';
   h+='<div class="cs-add"><h3>＋ Add a category</h3><label>Name<input id="cs_name" maxlength="40" placeholder="e.g. Kids pocket money"></label><label>Section<select id="cs_group">'+FinCats.GROUPS.map(g=>'<option value="'+g.id+'">'+e(g.e+' '+g.n)+'</option>').join('')+'</select></label><label>Emoji</label>'+(typeof catEmojiPicker==='function'?catEmojiPicker(addEmoji):'')+'<button class="btn dark" style="margin-top:10px" onclick="catAddSave()">Add category</button></div>';
   $('sheet').innerHTML=h;openSheet();
@@ -140,18 +151,56 @@
  const K_NAMES='fin_cat_names_v1',K_LINKS='fin_cat_links_v1';
  const names=()=>{try{return load(K_NAMES,{})||{};}catch(_){return {};}},links=()=>{try{return load(K_LINKS,{})||{};}catch(_){return {};}};
  const trips=()=>{try{const v=JSON.parse(localStorage.getItem('trip_v1')||'null');return v&&Array.isArray(v.trips)?v.trips.map(t=>({id:String(t.id),name:t.name,emoji:t.emoji||'✈️'})):[];}catch(_){return [];}};
- function linkName(l){if(!l)return '';if(l.kind==='christmas')return '🎄 Christmas';if(l.kind==='easter')return '🐣 Easter';if(l.kind==='trip'){const t=trips().find(x=>x.id===String(l.id));return (t?t.emoji+' '+t.name:'✈️ '+(l.name||'a trip'));}return '';}
+ const K_FSHOW='fin_fund_trackers_v1',fshow=()=>{try{return load(K_FSHOW,{})||{};}catch(_){return {};}};
+ const toLink=v=>{if(v.startsWith('trip:')){const t=trips().find(x=>x.id===v.slice(5));return {kind:'trip',id:v.slice(5),name:t?t.name:''};}if(v.startsWith('birthday:'))return {kind:'birthday',person:v.slice(9)||'*'};return {kind:v};};
+ const sameLink=(a,b)=>JSON.stringify(a||null)===JSON.stringify(b||null);
+ /* What "Set it up" would still change (empty when everything is already neat). */
+ function lifeChanges(){
+  try{const r=FinCats.lifePlan({cats:cats(),links:links(),trips:trips()}),L=links(),ov=overrides(),N=names(),out=[];
+   r.plan.forEach(x=>{if(x.make)out.push(x);else{const c=cats().find(y=>y.id===x.use);if(!c)return;if(FinCats.groupOf(c,ov)!==x.g||(x.link&&!sameLink(L[x.use],x.link))||(x.rename&&!(N[x.use]&&N[x.use].n)))out.push(x);}});
+   r.funds.forEach(f=>out.push(f));return out;}catch(_){return [];}
+ }
+ async function lifeSetup(){
+  const r=FinCats.lifePlan({cats:cats(),links:links(),trips:trips()}),L=links(),ov=overrides(),N=names(),F=fshow(),made=[],moved=[];
+  const before=CUSTOM_CATS.slice();
+  r.plan.forEach(x=>{
+   let id=x.use;
+   if(x.make){const m=FinCats.makeCustom(x.make.n,x.make.e,CATS);if(!m)return;if(m.exists)id=m.exists.id;else{m.g=x.make.g;CUSTOM_CATS.push(m);id=m.id;made.push(m.e+' '+m.n);}}
+   const c=CUSTOM_CATS.find(y=>y.id===id);if(c)c.g=x.make?x.make.g:x.g;ov[id]=x.make?x.make.g:x.g;
+   if(x.link)L[id]=x.link;if(x.rename&&!(N[id]&&N[id].n))N[id]={n:x.rename,e:'🐾'};
+   if(x.use)moved.push(x.n);
+  });
+  r.funds.forEach(f=>{delete L[f.fund];F[f.fund]=f.show;});
+  if(!confirm('Set up Celebrations, Holidays & trips and Luna?\n\n'+(made.length?'New: '+made.join(', ')+'\n':'')+(moved.length?'Moved and linked: '+moved.join(', ')+'\n':'')+(r.funds.length?'\nMoney put aside ('+r.funds.length+' fund'+(r.funds.length===1?'':'s')+') shows in its tracker instead of counting as spending.':'')+'\n\nNothing is deleted. You can change any of it later.')){CUSTOM_CATS.length=0;before.forEach(c=>CUSTOM_CATS.push(c));return;}
+  try{await saveAtomic({[K_CUSTOM_CATS]:CUSTOM_CATS,[K_GROUPS]:ov,[K_LINKS]:L,[K_NAMES]:N,[K_FSHOW]:F});}catch(_){CUSTOM_CATS.length=0;before.forEach(c=>CUSTOM_CATS.push(c));toastMsg('Could not save. Nothing changed.');return;}
+  FinCats.sync(CATS,CUSTOM_CATS,typeof FUNDS!=='undefined'?FUNDS:[]);publishLinked(true);toastMsg('All set up ✓');try{render();}catch(_){}open();
+ }
+ /* Two categories with the same name: payments, budget lines and rules move to the one you keep; your own copy goes. */
+ async function mergeSame(keepId,dropId){
+  const keep=cats().find(c=>c.id===keepId),drop=cats().find(c=>c.id===dropId);if(!keep||!drop||!String(dropId).startsWith('custom_'))return;
+  if(!confirm('Merge '+drop.n+' into '+keep.n+'?'))return;
+  const r=FinCats.reassign({txns:TXNS,budget:BUDGET,rules:typeof fixRules==='function'?fixRules():null},dropId,keepId);if(!r)return;
+  const nextCustom=CUSTOM_CATS.filter(x=>x.id!==dropId),N=names(),L=links();if(L[dropId]&&!L[keepId])L[keepId]=L[dropId];delete N[dropId];delete L[dropId];
+  const recs={[K_TXNS]:r.txns,[K_BUDGET]:r.budget,[K_CUSTOM_CATS]:nextCustom,[K_NAMES]:N,[K_LINKS]:L};if(r.rules!=null&&typeof K_CAT_RULES!=='undefined')recs[K_CAT_RULES]=r.rules;
+  try{await saveAtomic(recs);}catch(_){toastMsg('Could not save. Nothing changed.');return;}
+  TXNS.length=0;r.txns.forEach(t=>TXNS.push(t));BUDGET.length=0;r.budget.forEach(x=>BUDGET.push(x));CUSTOM_CATS.length=0;nextCustom.forEach(x=>CUSTOM_CATS.push(x));
+  FinCats.sync(CATS,CUSTOM_CATS,typeof FUNDS!=='undefined'?FUNDS:[]);publishLinked(true);toastMsg('Merged ✓ '+r.moved+' payment'+(r.moved===1?'':'s')+' moved');try{render();}catch(_){}open();
+ }
+ function linkName(l){if(!l)return '';if(l.kind==='christmas')return '🎄 Christmas';if(l.kind==='easter')return '🐣 Easter';if(l.kind==='birthday')return l.person&&l.person!=='*'?'🎂 '+l.person+'\'s birthday':'🎁 Birthdays';if(l.kind==='luna')return '🐕 Luna';if(l.kind==='trip'){const t=trips().find(x=>x.id===String(l.id));return (t?t.emoji+' '+t.name:'✈️ '+(l.name||'a trip'));}return '';}
  // your own names apply to every list, built-in categories too
  if(!FinCats._named){const orig=FinCats.sync;FinCats.sync=function(c,cu,f){const r=orig.apply(this,arguments);try{FinCats.applyNames(c,names());}catch(_){}return r;};FinCats._named=true;try{FinCats.sync(CATS,CUSTOM_CATS,typeof FUNDS!=='undefined'?FUNDS:[]);}catch(_){}}
  function editOpen(id){
   const c=cats().find(x=>x.id===id);if(!c)return;const L=links()[id]||null,own=String(id).startsWith('custom_'),fund=c.fund!=null,uses=TXNS.filter(t=>!t.deleted&&t.cat===id).length;
   const opt=(v,t,on)=>'<option value="'+e(v)+'"'+(on?' selected':'')+'>'+e(t)+'</option>';
-  const linkSel='<select id="ce_link">'+opt('','No link',!L)+opt('christmas','🎄 Christmas',L&&L.kind==='christmas')+opt('easter','🐣 Easter',L&&L.kind==='easter')+trips().map(t=>opt('trip:'+t.id,t.emoji+' '+t.name,L&&L.kind==='trip'&&String(L.id)===t.id)).join('')+'</select>';
+  const FS=fshow()[id]||null,lv=L?(L.kind==='birthday'?'birthday:'+(L.person||'*'):L.kind==='trip'?'trip:'+L.id:L.kind):'';
+  const trackerOpts=cur=>opt('','No link',!cur)+opt('christmas','🎄 Christmas',cur==='christmas')+opt('easter','🐣 Easter',cur==='easter')+opt('birthday:Thea','🎂 Thea\'s birthday',cur==='birthday:Thea')+opt('birthday:Levi','🎂 Levi\'s birthday',cur==='birthday:Levi')+opt('birthday:*','🎁 Other birthdays',cur==='birthday:*')+opt('luna','🐕 Luna',cur==='luna')+trips().map(t=>opt('trip:'+t.id,t.emoji+' '+t.name,cur==='trip:'+t.id)).join('');
+  const fsv=FS?(FS.kind==='birthday'?'birthday:'+(FS.person||'*'):FS.kind==='trip'?'trip:'+FS.id:FS.kind):'';
+  const linkSel='<select id="ce_link">'+trackerOpts(lv)+'</select>',fundSel='<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="ce_fs_on" style="width:auto"'+(FS?' checked':'')+'> Show the money I put aside in a tracker</label><select id="ce_fs">'+trackerOpts(fsv)+'</select>';
   let h='<button class="close" onclick="closeSheet()">✕</button><button class="fx-back" onclick="catManagerOpen()">‹ Categories</button><h2>'+e((c.e||'')+' '+c.n)+'</h2><p class="fx-small">'+uses+' payment'+(uses===1?'':'s')+' in this category.</p>'
    +'<div class="cs-add" style="margin-top:8px"><label>Name<input id="ce_name" maxlength="40" value="'+e(fund?String(c.n).replace(/ \(fund\)$/,''):c.n)+'"'+(fund?' disabled':'')+'></label><label>Emoji<input id="ce_emoji" maxlength="4" value="'+e(c.e||'')+'"></label>'
    +'<label>Section<select id="ce_group">'+FinCats.GROUPS.map(g=>opt(g.id,g.e+' '+g.n,g.id===FinCats.groupOf(c,overrides()))).join('')+'</select></label>'
-   +'<label>🔗 Send its payments to'+linkSel+'</label><p class="fx-small">Linked: each payment shows up in that section, so you can say what it was for (a gift, a budget line). Nothing moves money.</p>'
-   +(fund?'<p class="fx-small">This is a sinking fund. Rename it in Sinking funds.</p>':'')
+   +(fund?'<div class="cs-sec" style="margin-top:10px">🐖 Money put aside</div>'+fundSel+'<p class="fx-small">The tracker shows how much is saved here, next to what you are spending. Payments into this fund are not counted as spending.</p><p class="fx-small">This is a sinking fund. Rename it in Sinking funds.</p>'
+    :'<label>🔗 Send its payments to'+linkSel+'</label><p class="fx-small">Linked: each payment shows up in that tracker, so you can see what it was for. Nothing moves money.</p>')
    +'<button class="btn" style="margin-top:10px" onclick="catEditSave(\''+e(id)+'\')">Save</button></div>';
   if(own)h+='<div class="cs-dupe"><p><b>🗑 Delete this category</b><br>Its payments, budget lines and shop rules move to:</p><select id="ce_to" style="width:100%;margin:0 0 8px">'+FinCats.optionsHtml(cats().filter(x=>x.id!==id),{overrides:overrides(),selected:'other'})+'<option value="other">• Miscellaneous / one-offs</option></select><button class="btn ghost" onclick="catDelete(\''+e(id)+'\')">🗑 Move them and delete</button></div>';
   else if(!fund)h+='<p class="fx-small">Built-in categories can be renamed but not deleted. Your own ones can.</p>';
@@ -165,9 +214,11 @@
   const N=names(),L=links(),ov=overrides(),custom=(typeof CUSTOM_CATS!=='undefined'?CUSTOM_CATS:[]).find(x=>x.id===id);
   if(custom){if(!fund)custom.n=n.trim();if(em)custom.e=em;custom.g=g;delete N[id];}else N[id]={n:fund?'':n.trim(),e:em};
   ov[id]=g;
-  if(!lk)delete L[id];else if(lk.startsWith('trip:')){const t=trips().find(x=>x.id===lk.slice(5));L[id]={kind:'trip',id:lk.slice(5),name:t?t.name:''};}else L[id]={kind:lk};
-  try{await saveAtomic(Object.assign({[K_NAMES]:N,[K_LINKS]:L,[K_GROUPS]:ov},custom?{[K_CUSTOM_CATS]:CUSTOM_CATS}:{}));}catch(_){toastMsg('Could not save. Nothing changed.');return;}
-  FinCats.sync(CATS,CUSTOM_CATS,typeof FUNDS!=='undefined'?FUNDS:[]);publishLinked(true);toastMsg('Saved ✓'+(lk?' · linked to '+linkName(L[id]):''));try{render();}catch(_){}open();
+  const F=fshow();
+  if(fund){delete L[id];const on=($('ce_fs_on')||{}).checked,v=($('ce_fs')||{}).value||'';if(on&&v)F[id]=toLink(v);else delete F[id];}
+  else{if(!lk)delete L[id];else L[id]=toLink(lk);}
+  try{await saveAtomic(Object.assign({[K_NAMES]:N,[K_LINKS]:L,[K_GROUPS]:ov,[K_FSHOW]:F},custom?{[K_CUSTOM_CATS]:CUSTOM_CATS}:{}));}catch(_){toastMsg('Could not save. Nothing changed.');return;}
+  FinCats.sync(CATS,CUSTOM_CATS,typeof FUNDS!=='undefined'?FUNDS:[]);publishLinked(true);toastMsg('Saved ✓'+(L[id]?' · linked to '+linkName(L[id]):F[id]?' · shown in '+linkName(F[id]):''));try{render();}catch(_){}open();
  }
  async function del(id){
   const c=cats().find(x=>x.id===id),to=($('ce_to')||{}).value||'other';if(!c||!String(id).startsWith('custom_'))return;
@@ -196,13 +247,14 @@
  function publishLinked(now){
   const run=()=>{try{
    const L=links(),has=Object.keys(L).length,r=FinCats.linkedPayments(TXNS,CATS,L,typeof ACCTS!=='undefined'?ACCTS:[],(typeof load==='function'&&load('fin_books_start_v1',null))||null);
-   for(const [k,list] of [['occ_fin_v1',r.occ],['trip_fin_v1',r.trip]]){const old=localStorage.getItem(k);if(!has&&old==null)continue;const val=JSON.stringify({items:list});if(old!==val)localStorage.setItem(k,val);}
+   const fs=FinCats.fundShow(typeof FUNDS!=='undefined'?FUNDS:[],fshow(),typeof FinFunds!=='undefined'?FinFunds.alertOf:null,typeof todayISO==='function'?todayISO():null),anyF=fs.length>0;
+   for(const [k,list,funds] of [['occ_fin_v1',r.occ,fs.filter(f=>f.kind!=='trip'&&f.kind!=='luna')],['trip_fin_v1',r.trip,fs.filter(f=>f.kind==='trip')]]){const old=localStorage.getItem(k);if(!has&&!anyF&&old==null)continue;const val=JSON.stringify({items:list,funds});if(old!==val)localStorage.setItem(k,val);}
   }catch(_){}};
   if(now){clearTimeout(pubT);pubT=null;run();}else if(!pubT)pubT=setTimeout(()=>{pubT=null;run();},900); // throttle: frequent renders must not keep pushing it back
  }
  const installPub=()=>{try{const orig=window.render;if(typeof orig==='function'&&!orig._cl){const w=function(){const out=orig.apply(this,arguments);publishLinked();return out;};w._cl=true;Object.keys(orig).forEach(k=>{try{w[k]=orig[k];}catch(_){}});window.render=w;}}catch(_){}publishLinked();};
  // render() is defined further down the page, so wait for the page before wrapping it.
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',installPub);else setTimeout(installPub,0);
- Object.assign(window,{catEditOpen:editOpen,catEditSave:editSave,catDelete:del,catQuickLinks:quickLinks,catPublishLinked:publishLinked});
+ Object.assign(window,{catLifeSetup:lifeSetup,catMergeSame:mergeSame,catFundShow:fshow,catEditOpen:editOpen,catEditSave:editSave,catDelete:del,catQuickLinks:quickLinks,catPublishLinked:publishLinked});
  Object.assign(window,{catManagerOpen:open,catSetGroup:setGroup,catAddSave:addSave,catMergeFunds:mergeFunds,catRegroupSelect:regroupSelect});
 })();

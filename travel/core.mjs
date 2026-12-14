@@ -183,3 +183,8 @@ export function sameAsLogged(item, trip) {
   const amt = Math.round(-(+item.amount || 0) * 100);
   return (trip.payments || []).filter(p => !p.finId && Math.round(num(p.amount) * 100) === amt && (!/^\d{4}/.test(p.date || '') || Math.abs(daysBetween(p.date, item.date)) <= 10));
 }
+/* Money put aside in Finance for this trip (sinking funds you ticked "show in tracker"). */
+export function fundsFor(funds, trip) {
+  const list = (funds || []).filter(f => f && f.kind === 'trip' && String(f.tripId) === String(trip && trip.id));
+  return { saved: Math.round(list.reduce((s, f) => s + (+f.saved || 0), 0) * 100) / 100, target: Math.round(list.reduce((s, f) => s + (+f.target || 0), 0) * 100) / 100, list };
+}
