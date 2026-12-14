@@ -111,15 +111,23 @@ function versionRecords(key,entry){
  for(const [id,old] of Object.entries(previous))if(!ids.has(id))records[id]=old.deleted?old:{t:Math.max(entry.t,(old.t||0)+1),deleted:true};
  recordVersions[key]=records;return {...entry,records};
 }
+/* A clear winner between two edited copies, from FinSyncAdvice (finance/sync-advice.js) when it is loaded. */
+function autoPick(local,remote){try{const A=window.FinSyncAdvice;if(!A)return null;const r=A.advise({alternative:remote},local);if(!r||!r.sure||r.kind==='gone')return null;return r.pick==='alternative'?'remote':'local';}catch(_){return null;}}
 function mergeRecords(key,left,right){
  const l=left&&recordArray(key,left.v),r=right&&recordArray(key,right.v);if(!l||!r)return null;
  const lm=new Map(l.map(x=>[String(x.id),x])),rm=new Map(r.map(x=>[String(x.id),x]));
  const lv=left.records||Object.fromEntries(l.map(x=>[String(x.id),{t:left.t,hash:fingerprint(x)}])),rv=right.records||Object.fromEntries(r.map(x=>[String(x.id),{t:right.t,hash:fingerprint(x)}]));
  const records={},rows=[],conflicts=[...(left.conflicts||[]),...(right.conflicts||[])];
  for(const id of [...new Set([...Object.keys(lv),...Object.keys(rv)])].sort()){
-  const a=lv[id],b=rv[id],remote=!!b&&(!a||b.t>a.t||b.t===a.t&&String(b.hash||'')>String(a.hash||'')),winner=remote?b:a;
+  const a=lv[id],b=rv[id];let remote=!!b&&(!a||b.t>a.t||b.t===a.t&&String(b.hash||'')>String(a.hash||'')),winner=remote?b:a;
+  if(a&&b&&a.hash!==b.hash&&a.parentHash!==b.hash&&b.parentHash!==a.hash&&!a.deleted&&!b.deleted&&lm.has(id)&&rm.has(id)){
+   // Both devices changed it. When the answer is clear (same content, your own edits, the newest bank details), pick it
+   // here and record it as a new version of both, so the devices agree and nothing waits for you. Otherwise keep both.
+   const pick=autoPick(lm.get(id),rm.get(id));
+   if(pick){remote=pick==='remote';const chosen=remote?b:a,other=remote?a:b;winner={t:Math.max(a.t,b.t)+1,hash:chosen.hash,parentHash:other.hash,deleted:false,auto:true};}
+   else conflicts.push({id,kept:remote?'remote':'local',at:Math.max(a.t,b.t),alternative:remote?lm.get(id):rm.get(id)});
+  }
   records[id]=winner;
-  if(a&&b&&a.hash!==b.hash&&a.parentHash!==b.hash&&b.parentHash!==a.hash&&!a.deleted&&!b.deleted&&lm.has(id)&&rm.has(id))conflicts.push({id,kept:remote?'remote':'local',at:Math.max(a.t,b.t),alternative:remote?lm.get(id):rm.get(id)});
   if(!winner.deleted){const row=remote?rm.get(id):lm.get(id);if(row)rows.push(row);else throw new Error('Sync record is incomplete. Your local records were kept.');}
  }
  const unique=new Map(conflicts.map(x=>[x.id+':'+x.at+':'+fingerprint(x.alternative),x]));

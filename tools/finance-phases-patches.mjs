@@ -209,6 +209,11 @@ function debtSyncPatch(s){
   const ps='<script src="../partner-sync.js"></script>';
   return once(s,ps,'<script src="../finance/debt-plans.js?v=20261214"></script>\n<script src="../finance/sync-advice.js?v=20261214"></script>\n'+ps,'debt and sync scripts');
 }
+/* 15 Dec 2026: account buckets, how each bill is paid, budget vs actual any period. */
+function bucketsPatch(s){
+  const dp='<script src="../finance/debt-plans.js?v=20261214"></script>';
+  return once(s,dp,'<script src="../finance/buckets.js?v=20261215"></script>\n'+dp,'buckets script');
+}
 export function patchPhasesFinance(source){
   let s=source;
   s=phase3(s);
@@ -235,5 +240,6 @@ export function patchPhasesFinance(source){
   s=planPatch(s);
   s=overridePatch(s);
   s=debtSyncPatch(s);
+  s=bucketsPatch(s);
   return bump(s);
 }

@@ -122,5 +122,27 @@
   if(reload){location.reload();return;}
   try{render();}catch(_){}syncAdviceOpen();
  }
- Object.assign(window,{syncAdviceOpen,syncPick,syncApplyAll});
+ /* Sure picks are used straight away (Finance opening, and after every sync), so only real judgement calls wait for you. */
+ let auto=false;
+ async function syncAutoResolve(){
+  if(auto||typeof K_TXNS==='undefined'||typeof saveAtomic!=='function')return 0;auto=true;
+  try{
+   const all=items(),sure=all.filter(x=>x.advice.sure&&!x.advice.manual);if(!sure.length)return 0;
+   const picks=new Map(sure.map(x=>[x.c.conflictId,x.advice.pick])),conflicts=load(KC,[])||[],stores={};
+   for(const c of conflicts){const k=c.key||K_TXNS;if(!(k in stores))stores[k]=rowsFor(k);}
+   const r=A.apply(conflicts.map(c=>({...c,key:c.key||K_TXNS})),stores,picks,Date.now());if(!r.resolved.length)return 0;
+   const write={[KC]:r.left,[KR]:(load(KR,[])||[]).concat(r.resolved)};Object.entries(r.stores).forEach(([k,v])=>{write[k]=v;});
+   await saveAtomic(write);
+   Object.entries(r.stores).forEach(([k,v])=>{try{if(k===K_TXNS){TXNS.length=0;v.forEach(t=>TXNS.push(t));}else if(k===K_ACCTS){ACCTS.length=0;v.forEach(t=>ACCTS.push(t));}}catch(_){}});
+   try{toastMsg('Sorted '+r.resolved.length+' copies from your two devices ✓');}catch(_){}
+   try{render();}catch(_){}
+   return r.resolved.length;
+  }catch(_){return 0;}finally{auto=false;}
+ }
+ if(/\/finance\//.test(location.pathname)){
+  const go=()=>setTimeout(syncAutoResolve,1500);
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',go);else go();
+  window.addEventListener('finance-data-updated',()=>setTimeout(syncAutoResolve,800));
+ }
+ Object.assign(window,{syncAdviceOpen,syncPick,syncApplyAll,syncAutoResolve});
 })();

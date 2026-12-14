@@ -639,9 +639,12 @@
    window._csvLast=last;   // the Fix my numbers count reads this straight away, before the save lands
    saveAtomic({fin_csv_last_v1:last}).catch(()=>{});}catch(_){}
  }
+ const SKIPK='fin_csv_skip_v1',skipSet=()=>{try{return new Set(load(SKIPK,[])||[]);}catch(_){return new Set();}};
+ function csvMultiTick(id,on){const s=skipSet();if(on)s.delete(id);else s.add(id);try{save(SKIPK,[...s]);}catch(_){}mt.processed=false;mt.results=null;multiPaint();}
+ window.csvMultiTick=csvMultiTick;window.csvMultiTickAll=function(on){const ids=ACCTS.filter(a=>mt.files[a.id]).map(a=>a.id);try{save(SKIPK,on?[]:ids);}catch(_){}mt.processed=false;mt.results=null;multiPaint();};
  function multiRun(){
-  const list=[];mt.errs=mt.errs.filter(x=>!/^⚠️/.test(x));
-  ACCTS.filter(a=>mt.files[a.id]).forEach(a=>{const f=mt.files[a.id];
+  const list=[],skip=skipSet();mt.errs=mt.errs.filter(x=>!/^⚠️/.test(x));
+  ACCTS.filter(a=>mt.files[a.id]&&!skip.has(a.id)).forEach(a=>{const f=mt.files[a.id];
    try{list.push({acct:a.id,res:FinCsvCheck.run({rows:f.rows,txns:TXNS,acct:a.id,from:f.min,to:f.max,openBal:+a.openBal||0,start:startFor(a.id),accepted:accFor(a.id)})});}
    catch(err){mt.errs.push('⚠️ '+a.name+': '+(err.message||'could not be checked'));}
   });
@@ -662,9 +665,10 @@
   mt.loose.forEach((f,i)=>{h+='<div class="tr-card" style="margin-top:10px"><div class="tr-h">❓ Which account is '+e(f.name)+'?</div><p class="fx-small">'+f.parsed.rows.length+' payments · '+e(shortD(f.parsed.min))+' – '+e(shortD(f.parsed.max))+'. The app can\'t tell which account it is. Pick it once and the app remembers.</p><select class="cc-sel" onchange="csvMultiAssign('+i+',this.value)"><option value="">Choose the account…</option>'+accts.map(a=>'<option value="'+e(a.id)+'">'+e(a.name)+'</option>').join('')+'</select></div>';});
   // the app's first payment in each account: a saved file that starts later cannot check the payments before it
   const firstPay=id=>TXNS.filter(t=>!t.deleted&&t.acct===id&&t.src!=='balance-adjustment'&&!t.startFresh&&/^\d{4}-\d{2}-\d{2}$/.test(t.date||'')).reduce((m,t)=>!m||t.date<m?t.date:m,null);
-  if(have.length)h+='<div class="cc-g"><h3>Bank files saved ('+have.length+')</h3><p class="fx-small">Kept so you never upload them twice. A newer file for the same account joins on. Remove one only if it is the wrong file.</p>'+have.map(a=>{const f=mt.files[a.id],fp=firstPay(a.id),short=fp&&fp<f.min&&Date.parse(f.min)-Date.parse(fp)>7*864e5;return '<div class="cc-frow"><span>'+e((a.emoji||'🏦')+' '+a.name)+'<small>'+e(shortD(f.min))+' – '+e(shortD(f.max))+' · '+f.rows.length+' lines</small>'+(short?'<small style="color:#9A4B12;opacity:1;font-weight:700">⚠️ Starts too late. The app has payments from '+e(shortD(fp))+'. Add a file from then.</small>':'')+'</span><button type="button" class="cc-ed" style="font-weight:600;opacity:.8" onclick="csvMultiForget(\''+e(a.id)+'\')">Remove file</button></div>';}).join('')
+  const skip=skipSet(),ticked=have.filter(a=>!skip.has(a.id));
+  if(have.length)h+='<div class="cc-g"><h3>Bank files saved ('+have.length+')</h3><p class="fx-small">Tick the accounts you want to check this time. Kept so you never upload them twice; a newer file for the same account joins on.</p><p class="fx-small" style="margin:4px 0 6px"><button type="button" class="cc-ed" onclick="csvMultiTickAll(true)">Tick all</button> · <button type="button" class="cc-ed" onclick="csvMultiTickAll(false)">Untick all</button></p>'+have.map(a=>{const f=mt.files[a.id],fp=firstPay(a.id),short=fp&&fp<f.min&&Date.parse(f.min)-Date.parse(fp)>7*864e5;return '<div class="cc-frow"><label style="display:flex;gap:10px;align-items:flex-start;flex:1;cursor:pointer"><input type="checkbox" style="width:22px;height:22px;flex:none;margin-top:2px" '+(skip.has(a.id)?'':'checked')+' onchange="csvMultiTick(\''+e(a.id)+'\',this.checked)"><span>'+e((a.emoji||'🏦')+' '+a.name)+'<small>'+e(shortD(f.min))+' – '+e(shortD(f.max))+' · '+f.rows.length+' lines</small>'+(short?'<small style="color:#9A4B12;opacity:1;font-weight:700">⚠️ Starts too late. The app has payments from '+e(shortD(fp))+'. Add a file from then.</small>':'')+'</span></label><button type="button" class="cc-ed" style="font-weight:600;opacity:.8" onclick="csvMultiForget(\''+e(a.id)+'\')">Remove file</button></div>';}).join('')
    +(missing.length?'<p class="fx-small" style="margin-top:8px">Not added yet: '+missing.map(a=>e(a.name)).join(', ')+'. Adding them helps find payments in the wrong account.</p>':'')+'</div>';
-  if(have.length)h+='<button class="btn dark cc-process" id="cc_process" style="margin-top:6px;display:block;width:100%;font-size:1.05em;padding:14px" onclick="csvMultiProcess()">'+(mt.processed?'🔁 Check again':'▶ Check all '+have.length+' account'+(have.length===1?'':'s'))+'</button>';
+  if(have.length)h+='<button class="btn dark cc-process" id="cc_process" style="margin-top:6px;display:block;width:100%;font-size:1.05em;padding:14px" '+(ticked.length?'':'disabled ')+'onclick="csvMultiProcess()">'+(!ticked.length?'Tick at least one account':mt.processed?'🔁 Check again':'▶ Check '+(ticked.length===have.length?'all ':'')+ticked.length+' ticked account'+(ticked.length===1?'':'s'))+'</button>';
   h+='<div id="cc_result"></div>';
   if(mt.processed&&mt.results){
    st.refs=[];
