@@ -31,6 +31,7 @@ const TRACKED = [
   { prefix: 'health_',     frame: 'f-health'  },
   { prefix: 'focus_',      frame: 'f-focus'   },
   { prefix: 'occ_',        frame: 'f-occasions' }, // Celebrations — birthdays, Christmas and Easter (gifts, budgets, food, to-dos)
+  { prefix: 'wealth_',     frame: 'f-wealth'  },  // Wealth — super, assets, kids' goals and pocket money (Jaimi only; never on the family board)
   { prefix: 'trip_',       frame: 'f-travel'  },  // Travel — trips, days, bookings, money, to-dos, packing (full photos stay on the device)  // Focus — sessions, shells and beach things  // Health — daily readings, goals, what to track
 ];
 const T_KEY = 'lifehub_gh_token', G_KEY = 'lifehub_gist_id',

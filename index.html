@@ -236,6 +236,7 @@
       <button type="button" data-q="plan" onclick="show('plan')" aria-label="Planner" title="Planner">🗓️<span>Planner</span></button>
       <button type="button" data-q="tasks" onclick="show('tasks')" aria-label="Tasks" title="Tasks">✅<span>Tasks</span></button>
       <button type="button" data-q="finance" id="crumbFinance" onclick="financeQuick()" aria-label="Finance" title="Finance">💰<b id="crumbMoneyAmt" hidden></b><span>Finance</span><span class="count-badge" data-fin-count hidden>0</span></button>
+    <button id="b-wealth" class="sec" onclick="show('wealth')"><span class="ico">💎</span><span>Wealth</span></button>
     </div>
     <button id="crumbFind" class="crumb-find" type="button" onclick="toggleFind()" aria-label="Search everything" aria-expanded="false">🔍</button>
     <button id="crumbLife" class="crumb-life" type="button" onclick="toggleMore()" aria-label="All Life Hub sections"><span aria-hidden="true">🏡</span>Life</button>
@@ -245,6 +246,7 @@
   <div class="stage">
     <iframe id="f-copilot" title="Co-Pilot"></iframe>
     <iframe id="f-finance" title="My Finance"></iframe>
+    <iframe id="f-wealth" title="Wealth"></iframe>
     <iframe id="f-hub" title="Life Hub"></iframe>
     <iframe id="f-quest" title="Night Court Questkeeper"></iframe>
     <iframe id="f-course" title="Brain — mental health"></iframe>
@@ -355,6 +357,7 @@
     <h2>Money &amp; paperwork</h2>
     <div class="tiles" id="lifeMoney">
       <button class="tile" data-keep="1" onclick="showFromMore('finance')"><span class="ico">💰</span>Finance</button>
+      <button class="tile" data-keep="1" onclick="showFromMore('wealth')"><span class="ico">💎</span>Wealth</button>
       <button class="tile" data-keep="1" onclick="showFromMore('wish')"><span class="ico">🛍️</span>Wishlist</button>
       <button class="tile" data-k="admin" data-home="lifeMoney" onclick="showFromMore('admin')"><span class="ico">📋</span>Life Admin</button>
     </div>
@@ -401,9 +404,9 @@
   </div>
 
 <script>
-  const SRC = { copilot:'./copilot/index.html', hub:'./hub/index.html', quest:'./quest/index.html', course:'./course/index.html', kitchen:'./kitchen/index.html', recipes:'./recipes/index.html', home:'./home/index.html', admin:'./admin/index.html', plan:'./plan/index.html', tasks:'./task-engine/index.html', reading:'./reading/index.html', beauty:'./beauty/index.html', kids:'./kids/index.html', wardrobe:'./wardrobe/index.html', family:'./family/index.html', finance:'./finance/index.html', overview:'./overview/index.html', board:'./board/index.html', plants:'./plants/index.html', wish:'./wish/index.html', brain:'./brain/index.html', health:'./health/index.html', focus:'./focus/index.html' , occasions:'./occasions/index.html', travel:'./travel/index.html' };
+  const SRC = { wealth:'./wealth/index.html', copilot:'./copilot/index.html', hub:'./hub/index.html', quest:'./quest/index.html', course:'./course/index.html', kitchen:'./kitchen/index.html', recipes:'./recipes/index.html', home:'./home/index.html', admin:'./admin/index.html', plan:'./plan/index.html', tasks:'./task-engine/index.html', reading:'./reading/index.html', beauty:'./beauty/index.html', kids:'./kids/index.html', wardrobe:'./wardrobe/index.html', family:'./family/index.html', finance:'./finance/index.html', overview:'./overview/index.html', board:'./board/index.html', plants:'./plants/index.html', wish:'./wish/index.html', brain:'./brain/index.html', health:'./health/index.html', focus:'./focus/index.html' , occasions:'./occasions/index.html', travel:'./travel/index.html' };
   const BUTTONS = { copilot:'b-copilot' };
-  const MOBILE_SECTIONS = new Set(['hub','plan','tasks','course','quest','kitchen','recipes','home','admin','reading','beauty','kids','wardrobe','family','finance','overview','board','plants','wish','brain','health','focus','occasions','travel']);
+  const MOBILE_SECTIONS = new Set(['hub','plan','tasks','course','quest','kitchen','recipes','home','admin','reading','beauty','kids','wardrobe','family','finance','overview','board','plants','wish','brain','health','focus','occasions','travel','wealth']);
 
   /* ---- Where am I, and Back ----
      Every section change is one step in the browser's history, so the phone's back gesture, the browser's back
@@ -411,7 +414,7 @@
   const PLACE_NAMES = {
     'cp:today':'☀️ Today','cp:now':'🎯 Now','cp:inbox':'📥 Inbox','cp:guides':'🧭 Plan guides','cp:shutdown':'🌙 Shutdown',
     'cp:ideas':'💡 Idea Vault','cp:etsy':'🛍️ Etsy Studio','cp:notes':'🗒️ Notes','cp:settings':'⚙️ Settings',
-    plants:'🪴 Plants',occasions:'🎉 Celebrations',travel:'✈️ Travel',wish:'🛍️ Wishlist',brain:'🧠 Brain',health:'❤️ Health',focus:'⏱️ Focus',overview:'📊 Overview',board:'🖥️ Family board',hub:'🎛️ Old Command Centre',plan:'🗓️ My Planner',tasks:'✅ Tasks',kitchen:'🍳 Kitchen',recipes:'📖 Recipes',home:'🏠 Old Home page',admin:'📋 Life Admin',
+    plants:'🪴 Plants',occasions:'🎉 Celebrations',wealth:'💎 Wealth',travel:'✈️ Travel',wish:'🛍️ Wishlist',brain:'🧠 Brain',health:'❤️ Health',focus:'⏱️ Focus',overview:'📊 Overview',board:'🖥️ Family board',hub:'🎛️ Old Command Centre',plan:'🗓️ My Planner',tasks:'✅ Tasks',kitchen:'🍳 Kitchen',recipes:'📖 Recipes',home:'🏠 Old Home page',admin:'📋 Life Admin',
     kids:'🧒 Kids',family:'👨‍👩‍👧‍👦 Family',course:'🎓 Brain course',quest:'🌙 Quests',reading:'📚 Books',beauty:'💄 Beauty',wardrobe:'👗 Wardrobe',finance:'💰 Finance'
   };
   /* Pages that belong together: the menu shows one door, and the strip shows the pages inside it. */
@@ -637,6 +640,7 @@
     if (which === 'overview') try { document.getElementById('f-overview').contentWindow.ovDraw(); } catch(e){}
     if (which === 'plants') try { document.getElementById('f-plants').contentWindow.plDraw(); } catch(e){}
     if (which === 'wish') try { document.getElementById('f-wish').contentWindow.wlDraw(); } catch(e){}
+    if (which === 'wealth') try { document.getElementById('f-wealth').contentWindow.wlDraw(); } catch(e){}
     if (which === 'brain') try { document.getElementById('f-brain').contentWindow.brDraw(); } catch(e){}
     if (which === 'health') try { document.getElementById('f-health').contentWindow.hlDraw(); } catch(e){}
     if (which === 'focus') try { document.getElementById('f-focus').contentWindow.fcDraw(); } catch(e){}

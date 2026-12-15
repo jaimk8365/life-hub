@@ -229,6 +229,11 @@ function splitInvestPatch(s){
   const ts='<script src="../finance/txn-search.js?v=20261215"></script>';
   return once(s,ts,'<script src="../finance/split.js?v=20261215"></script>\n<script src="../finance/investing.js?v=20261215"></script>\n'+ts,'split and investing scripts');
 }
+/* 15 Dec 2026: Wealth snapshot and the Wealth position card. */
+function wealthPatch(s){
+  const sp='<script src="../finance/split.js?v=20261215"></script>';
+  return once(s,sp,'<script src="../finance/wealth-pub.js?v=20261215"></script>\n'+sp,'wealth script');
+}
 export function patchPhasesFinance(source){
   let s=source;
   s=phase3(s);
@@ -259,5 +264,6 @@ export function patchPhasesFinance(source){
   s=fundLedgerPatch(s);
   s=txnSearchPatch(s);
   s=splitInvestPatch(s);
+  s=wealthPatch(s);
   return bump(s);
 }
