@@ -157,7 +157,28 @@ function feedHtml(f){
   if(d&&d.partner)return '';
   return '<section class="fh-find" aria-label="Find a payment" style="background:#fff;border:1px solid rgba(21,56,77,.12);border-radius:18px;padding:10px 12px;margin:10px 0;display:flex;gap:8px;align-items:center"><span style="font-size:18px">🔎</span><input id="fh_find_q" type="search" placeholder="Find a payment: shop or amount" onkeydown="if(event.key===\'Enter\'&&typeof txnSearchOpen===\'function\')txnSearchOpen(this.value)" style="flex:1;padding:9px 10px;border-radius:10px;border:1px solid rgba(21,56,77,.2);font:inherit"><button type="button" class="btn ghost" style="width:auto;padding:9px 12px" onclick="typeof txnSearchOpen===\'function\'&&txnSearchOpen((document.getElementById(\'fh_find_q\')||{}).value||\'\')">Search</button></section>'+'<section class="fh-afford" aria-label="Can I afford this" style="background:#fff7ec;border:1px solid rgba(21,56,77,.12);border-radius:18px;padding:12px 14px;margin:10px 0;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><div style="flex:1;min-width:150px;font-weight:800;font-size:16px">🛒 Can I afford this?</div><div style="display:flex;gap:6px;align-items:center"><span style="font-weight:800">$</span><input id="fh_aff_amt" type="text" inputmode="decimal" placeholder="0" style="width:90px;padding:9px 10px;border-radius:10px;border:1px solid rgba(21,56,77,.2);font:inherit"><button type="button" class="btn dark" style="width:auto;padding:9px 14px" onclick="if(typeof openAffordabilityCheck===\'function\'){const v=(document.getElementById(\'fh_aff_amt\')||{}).value;openAffordabilityCheck();const a=document.getElementById(\'aff_amount\');if(a&&v)a.value=v;const w=document.getElementById(\'aff_what\');if(w)w.focus();}">Check</button></div></section>';
  }
+ /* Calm home: three things on top (safe to spend, coming up, one thing to do), then Accounts, Saving for, and
+    search / wealth / can I afford this. Everything else sits behind 🔍 Deep dive. d.calm comes from finance/calm-home.js. */
+ const money2=n=>(n<0?'-':'')+'$'+Math.abs(+n||0).toLocaleString('en-AU',{minimumFractionDigits:2,maximumFractionDigits:2});
+ function calmSafe(c){const s=c.safe||{};const tone=s.amount>=100?'#1f7a4f':s.amount>=0?'#9a6a12':'#b23a2a';
+  return '<section class="fh-card fh-calm-safe" aria-label="Safe to spend"><div class="fh-h"><h2>💵 Safe to spend</h2>'+helpBtn('safe')+'</div><div style="font-family:Fredoka,system-ui,sans-serif;font-weight:600;font-size:38px;color:'+tone+'">'+aud(s.amount)+'</div>'
+   +'<p class="fh-note">'+esc((s.accounts||[]).map(a=>a.name+' '+aud(a.bal)).join(' + '))+(s.due?' − '+aud(s.due)+' bills due this week':'')+(s.essentials?' − '+aud(s.essentials)+' for this week\'s essentials':'')+'.</p>'
+   +(s.amount<0?'<p class="fh-note" style="color:#b23a2a;font-weight:700">⚠️ Hold off on extras until payday or a transfer.</p>':'')+'</section>';}
+ function calmComing(c){const l=c.coming||[];
+  return '<section class="fh-card fh-calm-coming" aria-label="Coming up"><div class="fh-h"><h2>🧾 Coming up · next 7 days</h2></div>'+(l.length?l.slice(0,6).map(x=>'<div class="fh-crow" style="display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 8px;padding:8px 0;border-top:1px solid rgba(21,56,77,.1)"><span><b>'+esc(x.name)+'</b>'+(x.how==='manual'?' <span style="font-size:11px;font-weight:800;background:#fdebd7;color:#9a4b12;border-radius:999px;padding:1px 7px">I pay it</span>':'')+'<small style="display:block;opacity:.75">'+esc(x.when)+(x.acct?' · '+esc(x.acct):'')+'</small></span><span style="text-align:right"><b>'+money2(x.amt)+'</b>'+(x.paid?'<br><button type="button" class="fh-link" onclick="'+esc(x.paid)+'">Paid ✓</button>':'')+'</span></div>').join('')+(l.length>6?'<p class="fh-note">+'+(l.length-6)+' more in Account buckets</p>':''):'<p class="fh-note">Nothing due in the next 7 days. 🎉</p>')+'</section>';}
+ function calmOne(c){const o=c.one||{icon:'✅',text:'Nothing to do today. Enjoy it.'};
+  return '<section class="fh-card fh-calm-one" aria-label="One thing to do" style="border:2px solid '+(o.btn?'#3a73aa':'#9fd4b6')+'"><div class="fh-h"><h2>'+(o.btn?'✅ One thing to do':'✅ All done')+'</h2></div><p style="font-size:16px;font-weight:700;margin:4px 0 8px">'+esc((o.icon||'')+' '+o.text)+'</p>'+(o.sub?'<p class="fh-note">'+esc(o.sub)+'</p>':'')
+   +(o.btn?'<div style="display:flex;gap:8px;flex-wrap:wrap">'+'<button type="button" class="fh-btn" onclick="'+esc(o.act)+'">'+esc(o.btn)+'</button>'+(o.btn2?'<button type="button" class="fh-btn" style="background:#fff;color:#15384d;border:1px solid rgba(21,56,77,.2)" onclick="'+esc(o.act2)+'">'+esc(o.btn2)+'</button>':'')+'</div>':'')+'</section>';}
+ function calmHtml(d){
+  const c=d.calm,saving=card('saving','Saving for',(((d.goals||[]).length||(d.funds||[]).length)?'<p class="fh-note">Each bar shows how much you have saved toward its target.</p>':'')+bars(d.goals||[],'No goals yet.','FinHome.tab(\'goals\')','Goals')+((d.funds||[]).length?'<div class="fh-sub">Sinking funds (set aside for bills)</div>'+bars(d.funds||[],'','FinHome.tab(\'funds\')','Funds'):''));
+  return '<div class="fh-home fh-calm"><div class="fh-top"><div class="fh-date">'+esc(D.longDate(d.today))+'</div>'+(d.feed?'':'<div class="fh-sync"><i></i>'+esc(d.syncText||'')+'</div>')+'</div>'
+   +lockHtml(d.lock)+feedHtml(d.feed)+calmSafe(c)+calmComing(c)+calmOne(c)
+   +card('accounts','Accounts',jars(d.jars||[])+'<p class="fh-note">Tap a jar to see what its money is for and the next 2 weeks.</p>'+(typeof acctPlanOpen==='function'?'<button type="button" class="fh-btn" onclick="acctPlanOpen()">🧭 Money plan · every dollar a job</button>':''))
+   +saving+affordHtml(d)
+   +'<button type="button" class="fh-btn fh-deep" style="width:100%;margin:6px 0 18px;background:#fff;color:#15384d;border:1px solid rgba(21,56,77,.2)" onclick="typeof calmDeepDive===\'function\'&&calmDeepDive()">🔍 Deep dive: check-in, fix my numbers, buckets, budget, wealth and more</button></div>';
+ }
  function homeHtml(d){
+  if(d&&d.calm)return calmHtml(d);
   const week=D.budgetWeek(d.today),alert=d.alert||{count:0};
   const hero=card('week',(d.account||'Everyday').toUpperCase()+' · '+week.range,'<div class="fh-days">'+daysText(week.daysLeft)+'</div>'+weekPath(week)+safeBlock(d,week),'fh-hero');
   const al=alert.count>0
@@ -177,7 +198,7 @@ function feedHtml(f){
  function tab(k){if(hooks.tab)hooks.tab(k);}
  function open(v,s){if(hooks.open)hooks.open(v,s);}
  function act(a){if(hooks.act)hooks.act(a);}
- return{EXPLAIN,explainHtml,feedHtml,HELP,SECTIONS,setSections,sectionsFor,TABS,esc,aud,helpBtn,genericHelp,navHtml,everythingHtml,activeTab,weekPath,energy,homeHtml,hooks,help,tab,open,act};
+ return{EXPLAIN,explainHtml,feedHtml,HELP,SECTIONS,setSections,sectionsFor,TABS,esc,aud,helpBtn,genericHelp,navHtml,everythingHtml,activeTab,weekPath,energy,homeHtml,calmHtml,hooks,help,tab,open,act};
 });
 /* Inside Life Hub (the hub page has its own left menu), Finance drops its sidebar so there is only one left menu. */
 (function(){try{if(typeof window==='undefined'||typeof document==='undefined'||window.parent===window)return;var p=window.parent.document;if(p&&p.getElementById('b-finance')&&p.getElementById('f-finance'))document.documentElement.classList.add('fin-in-hub');}catch(e){}})();

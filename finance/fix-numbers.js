@@ -122,10 +122,30 @@
   return{id:acct.id,name:acct.name||acct.id,tone,checks:out};
  }
  /* o: {today, accounts, txns, pairedIds, unchecked, misc, conflicts, lastSync (ISO time or null), statements {acctId: statementCheck result}} */
+ /* Why an account is off from the bank, worked out from the payments (no bank file needed).
+    difference = bank − app. Looks at the last 60 days: a payment recorded twice, one still pending at the bank, or one
+    payment of exactly the gap. Returns {kind,text,ids} or null. */
+ function explainGap(txns,acctId,difference,today){
+  const d=cents(difference);if(Math.abs(d)<1)return null;
+  const since=new Date(Date.parse(today+'T12:00:00Z')-60*dayMs).toISOString().slice(0,10);
+  const rows=bankView(txns).filter(t=>live(t)&&t.acct===acctId&&t.date>=since&&t.src!=='balance-adjustment');
+  const want=-d; // the app has this much more than the bank (negative = app has less)
+  // the same payment twice: removing one copy closes the gap
+  const by=new Map();rows.forEach(t=>{const k=t.date+'|'+cents(t.amount)+'|'+shopKey(t.note);if(!by.has(k))by.set(k,[]);by.get(k).push(t);});
+  for(const list of by.values())if(list.length>1&&cents(list[0].amount)===want)return {kind:'double',text:'"'+shopName(list[0].note)+'" '+money(Math.abs(list[0].amount))+' on '+list[0].date+' is in the app twice.',ids:list.slice(1).map(t=>String(t.id)),keep:String(list[0].id)};
+  const pend=rows.find(t=>/pending/i.test(t.sourceStatus||'')&&cents(t.amount)===want);
+  if(pend)return {kind:'pending',text:'"'+shopName(pend.note)+'" '+money(Math.abs(pend.amount))+' is still pending at the bank. It sorts itself out when it clears.',ids:[String(pend.id)]};
+  const one=rows.filter(t=>cents(t.amount)===want);
+  if(one.length===1)return {kind:'single',text:'Probably "'+shopName(one[0].note)+'" '+money(Math.abs(one[0].amount))+' on '+one[0].date+': the bank does not have it (or has it on another account).',ids:[String(one[0].id)]};
+  return {kind:'unknown',text:(d>0?'The app is missing '+money(d/100)+' (money in, or spending counted twice).':'The app has '+money(-d/100)+' more spending or less money in than the bank.')+' Nothing in the last 60 days matches it exactly.'};
+ }
  function trustReport(o){
   // every visible account; a loan only once the bank feed reports its balance (most loans are tracked by hand)
-  const today=o.today,accounts=(o.accounts||[]).filter(a=>a&&!a.hidden&&(a.type!=='loan'||a.sourceBalance));
+  // "balance only" accounts just follow the bank balance, so they are never compared line by line
+  const only=new Set((o.balanceOnly||[]).map(String));
+  const today=o.today,accounts=(o.accounts||[]).filter(a=>a&&!a.hidden&&(a.type!=='loan'||a.sourceBalance)&&!only.has(String(a.id)));
   const rows=accounts.map(a=>accountChecks(a,o.txns||[],o));
+  rows.forEach(r=>r.checks.forEach(c=>{if(c.key==='match'&&c.tone==='bad'&&c.amount!=null){try{c.explain=explainGap(o.txns||[],r.id,c.amount,today);}catch(_){}}}));
   const all=[];
   const n=+o.unchecked||0,m=+o.misc||0,k=+o.conflicts||0;
   all.push(n===0?{key:'unchecked',tone:'good',text:'Every payment the app sorted for you has been checked.'}:{key:'unchecked',tone:n>=20?'bad':'warn',text:n+(n===1?' payment was':' payments were')+' sorted by the app and not checked by you yet. Spending totals may be in the wrong place.',fix:'sortcheck',count:n});
@@ -135,6 +155,7 @@
   if(o.lastSync===undefined){}
   else if(!o.lastSync)all.push({key:'feed',tone:'warn',text:'The bank feed has not synced on this device yet.',fix:'sync'});
   else{const h=Math.round((Date.now()-Date.parse(o.lastSync))/36e5);all.push(h<=24?{key:'feed',tone:'good',text:'Bank feed synced '+(h<1?'within the hour':h+' hours ago')+'.'}:h<=72?{key:'feed',tone:'warn',text:'Bank feed last synced '+Math.round(h/24)+' days ago.',fix:'sync'}:{key:'feed',tone:'bad',text:'Bank feed last synced '+Math.round(h/24)+' days ago. Recent spending is missing.',fix:'sync'});}
+  if(o.calm)all.forEach(c=>{if((c.key==='unchecked'||c.key==='misc'||c.key==='conflicts')&&c.tone!=='good')c.tone='note';});
   const items=all.concat(rows.flatMap(r=>r.checks.map(c=>({...c,acct:r.id,acctName:r.name}))));
   const bad=items.filter(c=>c.tone==='bad').length,warn=items.filter(c=>c.tone==='warn').length;
   const tone=bad?'bad':warn?'warn':'good';
@@ -197,7 +218,7 @@
   if(m||/ spendings? | pocket money | allowance /.test(s))return {cat:'personal',level:'probably',why:'It looks like spending money paid to a personal account'+(m?' ('+m[1].toUpperCase()+' Spendings)':'')};
   return null;
  }
- return {moneyHint,booksStartPlan,guideSteps,shopKey,shopName,miscGroups,recategorise,markOneOff,addRule,removeRule,applyRules,gap,doubleUps,oneSided,startFreshRow,gapWords,money,balanceOn,statementCheck,trustReport};
+ return {explainGap,moneyHint,booksStartPlan,guideSteps,shopKey,shopName,miscGroups,recategorise,markOneOff,addRule,removeRule,applyRules,gap,doubleUps,oneSided,startFreshRow,gapWords,money,balanceOn,statementCheck,trustReport};
 });
 
 /* ---------- Screens (Jaimi's Finance page only) ---------- */
@@ -247,9 +268,14 @@ function trustData(){
  const moves=typeof FinMoves!=='undefined'?FinMoves.detectMoves(TXNS,ACCTS):[],h=fixHome()||{misc:0,off:0,check:0};
  let token=false,last=null;try{token=!!localStorage.getItem('finance_pocketsmith_app_token');last=localStorage.getItem('finance_pocketsmith_last_sync');}catch(e){}
  return FinFix.trustReport({today:todayISO(),accounts:ACCTS,txns:TXNS,pairedIds:moves.flatMap(m=>[m.outId,m.inId]),unchecked:h.check,misc:h.misc,
+  balanceOnly:finBalanceOnly(),calm:true,
   conflicts:(typeof load==='function'?load('lifehub_finance_sync_conflicts',[]):[]).length,lastSync:token?(last||null):undefined,statements:trustStatements(),csvLast:Object.assign({},(typeof load==='function'?load('fin_csv_last_v1',{}):{})||{},window._csvLast||{})});
 }
 window.trustData=trustData;
+/* Accounts that just follow the bank balance (no line-by-line check): loans, J Ubank and J Spendings unless you change it. */
+var K_BAL_ONLY='fin_balance_only_v1';
+function finBalanceOnly(){const v=typeof load==='function'?load(K_BAL_ONLY,null):null;if(Array.isArray(v))return v;return (typeof ACCTS!=='undefined'?ACCTS:[]).filter(a=>a&&(a.type==='loan'||/ubank|j spending/i.test(a.name||''))).map(a=>a.id);}
+window.finBalanceOnly=finBalanceOnly;
 /* The one line Home shows: green when everything passed, otherwise how many things to look at. */
 /* What the Home card shows: the same checks as Fix my numbers (so the numbers always agree), worst first, each one tappable. */
 function trustHome(){try{const r=trustData();let next=null;try{next=window.fixGuideNext?window.fixGuideNext():null;}catch(e){}

@@ -234,6 +234,11 @@ function wealthPatch(s){
   const sp='<script src="../finance/split.js?v=20261215"></script>';
   return once(s,sp,'<script src="../finance/wealth-pub.js?v=20261215"></script>\n'+sp,'wealth script');
 }
+/* 18 Dec 2026: calm Money home. */
+function calmPatch(s){
+  const wp='<script src="../finance/wealth-pub.js?v=20261215"></script>';
+  return once(s,wp,'<script src="../finance/calm-home.js?v=20261218"></script>\n'+wp,'calm home script');
+}
 export function patchPhasesFinance(source){
   let s=source;
   s=phase3(s);
@@ -265,5 +270,6 @@ export function patchPhasesFinance(source){
   s=txnSearchPatch(s);
   s=splitInvestPatch(s);
   s=wealthPatch(s);
+  s=calmPatch(s);
   return bump(s);
 }

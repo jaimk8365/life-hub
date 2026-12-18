@@ -89,7 +89,7 @@ function stickersHtml(iso, list, row) {
 function choreRow(c, canTick, withNow) {
   return `<div class="pg-ch${c.done ? ' d' : ''}${c.late ? ' late' : ''}">${canTick ? `<button type="button" class="pg-tick" data-pg-tick="${esc(c.id)}" aria-pressed="${c.done}" aria-label="${c.done ? 'Undo' : 'Done'}: ${esc(c.name)}">${c.done ? '✓' : ''}</button>` : '<span></span>'}
     <span aria-hidden="true">${esc(c.icon)}</span><button type="button" class="pg-edit" data-pg-edit="${esc(c.id)}" aria-label="Change ${esc(c.name)}"><span class="t">${c.must ? '★ ' : ''}${esc(c.name)}</span><small>${esc(c.freq)}${c.words && !c.done ? ' · ' + esc(c.words) : ''}</small></button>
-    ${withNow && !c.done ? `<span class="pg-btns">${!c.due || c.due > todayISO() ? `<button type="button" class="pg-now pg-today" data-pg-today="${esc(c.id)}" aria-label="Do ${esc(c.name)} today" title="Do it today">☀️</button>` : ''}<button type="button" class="pg-now" data-pg-now="${esc(c.id)}" aria-label="Do ${esc(c.name)} now" title="Do it now">🎯</button></span>` : '<span></span>'}</div>`;
+    ${withNow && !c.done ? `<span class="pg-btns">${!c.due || c.due > todayISO() ? `<button type="button" class="pg-now pg-today" data-pg-today="${esc(c.id)}" aria-label="Do ${esc(c.name)} today" title="Do it today">☀️</button>` : ''}<button type="button" class="pg-now" data-pg-now="${esc(c.id)}" aria-label="Do ${esc(c.name)} now" title="Do it now">🎯</button><button type="button" class="pg-now pg-bin" data-pg-del="${esc(c.id)}" aria-label="Delete ${esc(c.name)}" title="Delete this chore">🗑</button></span>` : `<span class="pg-btns"><button type="button" class="pg-now pg-bin" data-pg-del="${esc(c.id)}" aria-label="Delete ${esc(c.name)}" title="Delete this chore">🗑</button></span>`}</div>`;
 }
 
 /* ---------- week: the spread ---------- */
@@ -116,7 +116,7 @@ export function dayExtras() {
   const also = iso === today ? H.alsoToday({ tasks: (load('hq_task_engine_v1', {}) || {}).tasks, admin: load('la_items', []), today }) : [];
   strip.insertAdjacentHTML('afterend', `<section class="pg-dayx">${stickersHtml(iso, stickers, true)}${st.tray === iso ? trayHtml(iso) : ''}
     <input class="pg-dnote" data-pg-note="d" data-key="${iso}" value="${esc((notes.d || {})[iso] || '')}" placeholder="📝 Note for the day" aria-label="Note for the day">
-    ${chores.length ? `<div class="pg-chores"><h3>🧺 ${iso === today ? "Today's list" : 'On the list'} · ${left} to do</h3>${chores.slice(0, 6).map(c => choreRow(c, iso === today, iso === today)).join('')}${chores.length > 6 ? `<button type="button" class="pp-rtchip" data-pg-tab style="margin:8px 0 0">＋${chores.length - 6} more in Lists</button>` : ''}</div>` : ''}
+    ${chores.length ? `<div class="pg-chores"><h3 style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span>🧺 ${iso === today ? "Today's list" : 'On the list'} · ${left} to do</span><button type="button" class="pp-rtchip" data-pg-tidy style="margin:0">🗑 Delete chores</button></h3>${chores.slice(0, 6).map(c => choreRow(c, iso === today, iso === today)).join('')}${chores.length > 6 ? `<button type="button" class="pp-rtchip" data-pg-tab style="margin:8px 0 0">＋${chores.length - 6} more in Lists</button>` : ''}</div>` : ''}
     ${also.length ? `<div class="pg-chores"><h3>📌 Also today · ${also.length}</h3>${also.slice(0, 6).map(x => `<div class="pg-ch${x.late ? ' late' : ''}"><span></span><span aria-hidden="true">${x.icon}</span><button type="button" class="pg-edit" data-pg-go="${esc(x.go)}" data-id="${esc(x.id || '')}" aria-label="Open ${esc(x.title)}"><span class="t">${esc(x.title)}</span><small>${esc(x.sub)}</small></button><span aria-hidden="true" style="color:var(--ink-faint,#8A8377);font-weight:800">›</span></div>`).join('')}</div>` : ''}
     ${plants.length ? `<div class="pg-chores"><h3>🪴 Plants · ${plantsLeft} to do</h3>${plants.slice(0, 6).map(j => `<div class="pg-ch${j.done ? ' d' : ''}${j.late ? ' late' : ''}"><button type="button" class="pg-tick" data-pg-plant="${esc(j.plantId)}" data-kind="${esc(j.kind)}" aria-pressed="${j.done}" aria-label="${j.done ? 'Undo' : 'Done'}: ${esc(j.name)} ${esc(j.plant)}">${j.done ? '✓' : ''}</button><span aria-hidden="true">${j.icon}</span><span><span class="t">${esc(j.name)} · ${esc(j.plant)}</span>${j.late && !j.done ? `<small>${j.late} day${j.late === 1 ? '' : 's'} late</small>` : ''}</span><button type="button" class="pg-now" data-pg-plants aria-label="Open Plants" title="Open Plants">🪴</button></div>`).join('')}</div>` : ''}</section>`);
 }
@@ -194,6 +194,17 @@ function addPhoto(taskId) {
 async function openPhoto(id) { try { const row = await tx('readonly', s => s.get(id)); if (!row) return say('The full photo is on another device.'); const url = URL.createObjectURL(row.blob), a = document.createElement('a'); a.href = url; a.target = '_blank'; a.rel = 'noopener'; document.body.appendChild(a); a.click(); setTimeout(() => URL.revokeObjectURL(url), 60000); } catch { say('That photo could not be opened.'); } }
 const okThumb = t => /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(t || '');
 const niceDay = iso => new Date(iso + 'T12:00:00').toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short' });
+/* 🗑 Delete chores: every chore in one list, tick the ones you do not need, delete them together. */
+function tidySheet() {
+  const today = todayISO(), tasks = arr(K_TASKS).filter(t => t && !t.deleted), lists = allLists();
+  const groups = lists.map(l => ({ l, items: tasks.filter(t => H.listOf(t) === l.id) })).filter(g => g.items.length);
+  const freq = t => (H.FREQS.find(f => f.id === t.cat) || { n: '' }).n;
+  document.getElementById('sheet').innerHTML = `<button class="close" onclick="closeSheet()" aria-label="Close">✕</button><div class="pg-tidy"><h2>🗑 Delete chores</h2><div class="sub">Tick the ones you do not need, then delete them. ${tasks.length} chores now.</div>
+    <button type="button" class="pp-rtchip" data-pg-tidyall style="margin:8px 0">Tick or untick all</button>
+    ${groups.map(g => `<h3 style="margin:12px 0 4px">${esc(g.l.e)} ${esc(g.l.n)}</h3>${g.items.map(t => `<label style="display:flex;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--line,#eee)"><input type="checkbox" value="${esc(t.id)}" style="width:22px;height:22px;flex:none"><span style="flex:1">${esc(t.name)}<small style="display:block;color:var(--ink-faint,#8A8377)">${esc(freq(t))}</small></span></label>`).join('')}`).join('') || '<p>No chores left.</p>'}
+    <button type="button" class="btn dark" data-pg-tidydel style="width:100%;margin-top:14px">🗑 Delete ticked chores</button></div>`;
+  void today; openSheet();
+}
 function taskSheet(id) {
   const today = todayISO(), tasks = arr(K_TASKS), t = tasks.find(x => x.id === id); if (!t) return; st.task = id;
   const v = H.choresOn([{ ...t, deleted: false }], today, today, arr(K_LISTS))[0], l = allLists().find(x => x.id === H.listOf(t)) || allLists()[0];
@@ -233,7 +244,7 @@ function editSheet(id) {
 }
 
 export function onClick(e) {
-  const t = e.target.closest?.('[data-pg-tab],[data-pg-tick],[data-pg-today],[data-pg-now],[data-pg-edit],[data-pg-new],[data-pg-newlist],[data-pg-filter],[data-pg-del],[data-pg-tray],[data-pg-stick],[data-pg-unstick],[data-pg-plant],[data-pg-plants],[data-pg-change],[data-pg-group],[data-pg-addpic],[data-pg-unpic],[data-pg-pic],[data-pg-sheet-tick],[data-pg-goday],[data-pg-go]'); if (!t) return false;
+  const t = e.target.closest?.('[data-pg-tab],[data-pg-tick],[data-pg-today],[data-pg-now],[data-pg-edit],[data-pg-new],[data-pg-newlist],[data-pg-filter],[data-pg-del],[data-pg-tidy],[data-pg-tidydel],[data-pg-tidyall],[data-pg-tray],[data-pg-stick],[data-pg-unstick],[data-pg-plant],[data-pg-plants],[data-pg-change],[data-pg-group],[data-pg-addpic],[data-pg-unpic],[data-pg-pic],[data-pg-sheet-tick],[data-pg-goday],[data-pg-go]'); if (!t) return false;
   const d = t.dataset;
   if ('pgTab' in d) { st.lists = true; st.tray = null; render(); window.scrollTo(0, 0); }
   else if (d.pgPlant) { save(K_PLANTS, PL.careToggle(load(K_PLANTS, { plants: [] }), d.pgPlant, d.kind, todayISO(), uid())); render(); }
@@ -253,7 +264,10 @@ export function onClick(e) {
   else if ('pgNew' in d) editSheet(null);
   else if ('pgNewlist' in d) { const name = prompt('Name the list. Start with an emoji if you like, e.g. 🚐 Caravan'); if (name !== null) { try { const next = H.listAdd(arr(K_LISTS), name, 'l' + uid()); save(K_LISTS, next); st.filter = next[next.length - 1].id; render(); } catch (err) { say(err.message); } } }
   else if (d.pgFilter) { st.filter = d.pgFilter; render(); }
-  else if (d.pgDel) { if (confirm('Remove this task from your lists?')) { save(K_TASKS, H.removeTask(arr(K_TASKS), d.pgDel)); closeSheet(); render(); } }
+  else if (d.pgDel) { const t = arr(K_TASKS).find(x => x.id === d.pgDel); if (confirm('Delete ' + (t ? '"' + t.name + '"' : 'this chore') + '? It stops showing everywhere.')) { save(K_TASKS, H.removeTask(arr(K_TASKS), d.pgDel)); try { closeSheet(); } catch { /* no sheet */ } say('🗑 Deleted'); if (document.querySelector('.pg-tidy')) tidySheet(); else render(); } }
+  else if ('pgTidy' in d) tidySheet();
+  else if ('pgTidyall' in d) { const boxes = [...document.querySelectorAll('.pg-tidy input[type=checkbox]')], on = boxes.some(b => !b.checked); boxes.forEach(b => { b.checked = on; }); }
+  else if ('pgTidydel' in d) { const ids = [...document.querySelectorAll('.pg-tidy input[type=checkbox]:checked')].map(b => b.value); if (!ids.length) return say('Tick the chores to delete'); if (!confirm('Delete ' + ids.length + ' chore' + (ids.length === 1 ? '' : 's') + '? They stop showing everywhere.')) return true; let next = arr(K_TASKS); ids.forEach(id => { next = H.removeTask(next, id); }); save(K_TASKS, next); say('🗑 Deleted ' + ids.length); closeSheet(); render(); }
   else if (d.pgTray) { st.tray = st.tray === d.pgTray ? null : d.pgTray; render(); }
   else if (d.pgStick) { try { save(K_STICK, H.stickerAdd(load(K_STICK, {}), d.pgStick, d.s)); st.tray = null; } catch (err) { say(err.message); } render(); }
   else if (d.pgUnstick) { save(K_STICK, H.stickerRemove(load(K_STICK, {}), d.pgUnstick, Number(d.n))); render(); }
