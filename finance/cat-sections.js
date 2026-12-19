@@ -269,7 +269,9 @@
   FinCats.sync(CATS,CUSTOM_CATS,typeof FUNDS!=='undefined'?FUNDS:[]);try{save('fin_fund_cats_auto_v1',true);}catch(_){}
   toastMsg('🧾 '+(made.length?made.length+' spending categor'+(made.length===1?'y':'ies')+' made for your funds':'Funds paired with their spending categories')+' ✓');try{render();}catch(_){}if(silent!==true)open();
  }
- setTimeout(()=>{try{if(!/\/finance\//.test(location.pathname)||load('fin_fund_cats_auto_v1',false))return;fundCatsSetup(true);}catch(_){}},4500);
+ // every time Money opens: any fund without its own spending category gets one (new funds too)
+ setTimeout(()=>{try{if(!/\/finance\//.test(location.pathname))return;if(fundCatChanges().length)fundCatsSetup(true);}catch(_){}},4500);
+ window.addEventListener('finance-data-updated',()=>setTimeout(()=>{try{if(fundCatChanges().length)fundCatsSetup(true);}catch(_){}},2500));
  /* Once, by itself: the Celebrations, Holidays & trips and Luna categories (Jaimi asked for them; nothing is deleted). */
  setTimeout(()=>{try{if(!/\/finance\//.test(location.pathname)||load('fin_life_setup_auto_v1',false))return;if(lifeChanges().length)lifeSetup(true);else save('fin_life_setup_auto_v1',true);}catch(_){}},3000);
  Object.assign(window,{catFundCats:fundCatsSetup,catFundPairs:fpairs,catLifeSetup:lifeSetup,catMergeSame:mergeSame,catFundShow:fshow,catEditOpen:editOpen,catEditSave:editSave,catDelete:del,catQuickLinks:quickLinks,catPublishLinked:publishLinked});

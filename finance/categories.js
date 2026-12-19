@@ -162,14 +162,18 @@
  }
  /* Every sinking fund (money put aside) gets a spending category to pay its bills from: an existing one with the
     same name or words (Vehicle rego → Rego), or a new one in the right section. Spending money (J, M) is left out. */
- const FUND_SECTION=[[/christmas|easter|birthday|gift|party/i,'celebrate'],[/holiday|travel|trip|bali|camp/i,'trips'],[/luna|dog|pet|vet/i,'luna'],[/rego|insurance|rates|council|health|dental|braces|extras|subscription|union|registration/i,'fixed'],[/car|vehicle|house|home|maintenance|repair|kids|school|clothes|medical/i,'essentials']];
+ /* Every sinking fund (money put aside) gets its OWN spending category with the same name, to pay its bills from
+    (Braces fund → Braces). An existing spending category is only reused when it has the same name. Spending money
+    (J, M) is left out. pairs: fundId → category id already chosen. */
+ const FUND_SECTION=[[/christmas|easter|birthday|gift|party/i,'celebrate'],[/holiday|travel|trip|bali|camp/i,'trips'],[/luna|dog|pet|vet/i,'luna'],[/kid|school|uniform|sport/i,'essentials'],[/rego|insurance|rates|council|health|dental|braces|extras|subscription|union|registration/i,'fixed'],[/makeup|skincare|beauty|hair|clothes|gym/i,'lifestyle'],[/car|vehicle|house|home|maintenance|repair|medical/i,'essentials']];
  function fundSpendPlan(funds,cats,pairs){
   const out=[],spend=(cats||[]).filter(c=>c&&c.fund==null&&!String(c.id).startsWith('fund_')&&!c.loan&&!c.debt&&!['other','income','transfer','refund','cash','savings'].includes(c.id));
-  const words=n=>norm(n).split(' ').filter(w=>w.length>=3&&!/^(the|and|for)$/.test(w)&&!/^(fund|money|expenses?|costs?|maintenance)$/.test(w));
   (funds||[]).forEach(f=>{
-   if(!f||f.archived||f.kind==='spend'||!f.name)return;if(pairs&&pairs[f.id]&&spend.some(c=>c.id===pairs[f.id]))return;
+   if(!f||f.archived||f.kind==='spend'||!f.name)return;
    const n=String(f.name).replace(/\s*\(fund\)\s*$/i,'').trim(),k=norm(n);
-   let hit=spend.find(c=>norm(c.n)===k)||spend.find(c=>{const w=words(c.n);return w.length&&words(n).some(x=>w.includes(x));});
+   const paired=pairs&&pairs[f.id]&&spend.find(c=>c.id===pairs[f.id]);
+   if(paired&&norm(paired.n)===k)return;
+   const hit=spend.find(c=>norm(c.n)===k);
    if(hit)out.push({fund:f.id,use:hit.id,n:hit.n});
    else{const g=(FUND_SECTION.find(([re])=>re.test(n))||[0,'lifestyle'])[1];out.push({fund:f.id,make:{n,e:f.emoji||'🧾',g}});}
   });

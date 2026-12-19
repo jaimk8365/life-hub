@@ -42,10 +42,12 @@ test('wiring: scripts loaded and cached; split buttons in Sort Miscellaneous', (
   ['split.js','investing.js'].forEach(f=>{assert.ok(p.includes(f));assert.ok(sw.includes('./finance/'+f));});
   assert.match(readFileSync(new URL('../finance/fix-numbers.js',import.meta.url),'utf8'),/splitOpen\(/);
 });
-test('every sinking fund gets a spending category: same words reuse one, the rest are made in the right section', ()=>{
-  const r=C.fundSpendPlan([{id:'1',name:'Vehicle rego'},{id:'3',name:'Car maintenance'},{id:'6',name:'Braces'},{id:'7',name:'J spending money',kind:'spend'},{id:'2',name:'Christmas'}],[{id:'rego',n:'Rego'},{id:'car',n:'Car expenses'},{id:'fund_2',n:'Christmas (fund)',fund:'2'}],{});
+test('every sinking fund gets its own spending category with the same name; a same-name one is reused', ()=>{
+  const r=C.fundSpendPlan([{id:'1',name:'Vehicle rego'},{id:'3',name:'Car maintenance'},{id:'6',name:'Braces'},{id:'7',name:'J spending money',kind:'spend'},{id:'2',name:'Christmas'},{id:'8',name:'Kids sport & rego'},{id:'9',name:'Makeup & skincare refills'}],[{id:'rego',n:'Rego'},{id:'car',n:'Car expenses'},{id:'custom_christmas',n:'Christmas'},{id:'fund_2',n:'Christmas (fund)',fund:'2'}],{'1':'rego'});
   const by=id=>r.find(x=>x.fund===id);
-  assert.equal(by('1').use,'rego');assert.equal(by('3').use,'car');assert.deepEqual(by('6').make,{n:'Braces',e:'🧾',g:'fixed'});
-  assert.equal(by('2').make.g,'celebrate','a fund never pairs with its own fund category');assert.equal(by('7'),undefined);
-  assert.equal(C.fundSpendPlan([{id:'1',name:'Vehicle rego'}],[{id:'rego',n:'Rego'}],{'1':'rego'}).length,0);
+  assert.deepEqual(by('1').make,{n:'Vehicle rego',e:'🧾',g:'fixed'},'a fund paired with a different name gets its own');
+  assert.equal(by('3').make.n,'Car maintenance');assert.equal(by('6').make.g,'fixed');
+  assert.equal(by('2').use,'custom_christmas');assert.equal(by('7'),undefined);
+  assert.equal(by('8').make.g,'essentials');assert.equal(by('9').make.g,'lifestyle');
+  assert.equal(C.fundSpendPlan([{id:'6',name:'Braces'}],[{id:'custom_braces',n:'Braces'}],{'6':'custom_braces'}).length,0);
 });
