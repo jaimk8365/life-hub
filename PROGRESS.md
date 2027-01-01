@@ -4,6 +4,13 @@ Newest at the top. Keep each entry to a few lines.
 
 ## Hand-off (read this first)
 
+### 1/1/2027: Watercolour seasons, Overview days + shell jar, how-to and settings (Claude, cloud session; Jaimi asked to push)
+- New theme/ (season.js, reminders.js, panel.js, art/), overview/daykind.mjs + jar.mjs, cards on Overview, ❓ How to use and 🎨 Look & settings buttons, nudge calendar file, calm money home + season picker in Matthew's app (finance/partner-glue.js). sw lifehub-v146.
+- Family Hub (separate repo) got seasons, Help button and shared lists (6059eca, Pages green).
+- Tests 861 passed, 0 failed. Browser check on phone and Mac sizes, no page errors. Backup .lifehub-backups/before-seasons-20270101.tgz.
+- Not built yet: the mockup's 6-door menu, My Day tabs and new Finance screens. Family inbox repo + keys needed before Matthew's Family tab can add. Next: home automation linked to the family calendar.
+- Baton: free.
+
 ### 1/1/2027: Calendar refresh is hourly (PUSHED 1/1/2027)
 - .github/workflows/refresh-lifehub.yml: was 6am and 6pm Brisbane on the hour, and runs were landing 4 to 8 hours late. Now hourly at :22, 5:22am to 10:22pm (off the hour, when GitHub is less busy). If the reminders job saves first, it starts again from that copy (up to 3 tries), never overwrites it.
 - GitHub can still start runs late. Backup: .lifehub-backups/pre-hourly-calendar-20270101. Baton: free.
