@@ -70,7 +70,8 @@
 import * as Kind from './daykind.mjs';
 import * as Jar from './jar.mjs';
 import * as Day from '../plan/core.mjs';
-import { snapshot, weatherView, dumpToInbox, weekReview, WEATHER_URL } from './core.mjs';
+import { snapshot, weatherView, weekReview, WEATHER_URL } from './core.mjs';
+import * as Dump from '../brain/dump.mjs';
 import { due as plantsDue } from '../plants/core.mjs';
 import * as N from './nudges.mjs';
 import * as Admin from '../admin/core.mjs';
@@ -166,7 +167,7 @@ function draw() {
     + card('🐚 Shell jar', '', jarHtml(today), 'wide')
     + forYou
     + card(s.top3From === 'week' ? '⭐ Top 3 this week' : '⭐ Top 3 today', 'cp:now', s.top3.length ? `<div class="top">${s.top3.map((t, n) => `<div class="${t.done ? 'done' : ''}"><b>${n + 1}</b><span>${esc(t.title)}</span></div>`).join('')}</div>` : '<div class="none">Nothing urgent. Pick your three on Now.</div>')
-    + card('🧠 Brain dump', 'cp:inbox', `<form class="dump" id="dump"><button type="button" id="dumpMic" style="border:0;border-radius:14px;min-width:52px;background:var(--sun-soft,#FFF3C4);font-size:22px;cursor:pointer" aria-label="Speak instead of typing">🎤</button><textarea name="text" placeholder="Get it out of your head. One thought per line." aria-label="Brain dump">${esc(draft)}</textarea><button type="submit" aria-label="Park these thoughts">＋</button></form><div class="said" id="said" role="status">${esc(said)}</div>`)
+    + card('🧠 Brain dump', 'brain', `<form class="dump" id="dump"><button type="button" id="dumpMic" style="border:0;border-radius:14px;min-width:52px;background:var(--sun-soft,#FFF3C4);font-size:22px;cursor:pointer" aria-label="Speak instead of typing">🎤</button><textarea name="text" placeholder="Get it out of your head. Messy is fine." aria-label="Brain dump">${esc(draft)}</textarea><button type="submit" aria-label="Park these thoughts">＋</button></form><div class="said" id="said" role="status">${esc(said)}</div><button type="button" class="chip" data-go="brain">✨ Make sense of it</button>`)
     + card('📅 Coming up', 'plan', s.coming.length ? s.coming.map(e => `<button type="button" class="row" data-go="plan" data-date="${esc(e.date)}"><i aria-hidden="true">📅</i><span><b>${esc(e.title)}</b><small>${e.start ? esc(Day.to12(e.start)) : 'All day'}</small></span><em class="${e.today ? 'hot' : ''}">${esc(dayWord(e.date, today))}</em></button>`).join('') : '<div class="none">Nothing on the calendar this week</div>')
     + card('⭐ Musts this week', 'plan', s.musts.length ? s.musts.map(m => `<button type="button" class="row" data-go="plan" data-date="${esc(m.date)}"><i aria-hidden="true">${esc(m.icon)}</i><b>${esc(m.title)}</b><em class="${m.today ? 'hot' : ''}">${esc(dayWord(m.date, today))}</em></button>`).join('') + (s.mustsMore ? `<div class="none">＋ ${s.mustsMore} more</div>` : '') : '<div class="none">✨ No musts left this week</div>')
     + card('📋 Due soon', 'admin', s.due.length ? s.due.map(d => `<button type="button" class="row" data-item="${esc(d.id)}"><i aria-hidden="true">📋</i><b>${esc(d.name)}</b><em class="${d.tone}">${esc(d.words)}</em></button>`).join('') + (s.dueMore ? `<div class="none">＋ ${s.dueMore} more</div>` : '') : '<div class="none">✨ Nothing due for 2 weeks</div>')
@@ -193,10 +194,9 @@ document.addEventListener('input', e => { if (e.target.matches('#dump textarea')
 document.addEventListener('submit', e => {
   if (!e.target.matches('#dump')) return; e.preventDefault();
   try {
-    const raw = localStorage.getItem('cp_inbox_v1'), now = JSON.parse(raw === null ? '[]' : raw); if (!Array.isArray(now)) throw new Error('Inbox could not be read.');
-    const out = dumpToInbox(e.target.text.value, now, { at: new Date().toISOString(), id: n => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + n) });
-    if (!out.added) return;
-    localStorage.setItem('cp_inbox_v1', JSON.stringify(out.inbox)); draft = ''; said = '✓ ' + out.added + ' parked. They sort themselves.';
+    const state = JSON.parse(localStorage.getItem(Dump.KEY) || 'null') || { entries: [] };
+    localStorage.setItem(Dump.KEY, JSON.stringify(Dump.entryAdd(state, e.target.text.value, Date.now().toString(36), new Date().toISOString())));
+    draft = ''; said = '✓ Saved with the time. Sort it in Brain when you are ready.';
   } catch (err) { said = err.message || 'That could not be saved.'; }
   document.activeElement && document.activeElement.blur(); draw();
 });

@@ -4,6 +4,13 @@ Newest at the top. Keep each entry to a few lines.
 
 ## Hand-off (read this first)
 
+### 1/1/2027: Brain dump sorter + one voice button (Claude, cloud session; Jaimi OKd the push; Matthew's app also gets the 🎤 button)
+- Brain now opens on 🧠 Dump: timestamped entries, tick some, ✨ Make sense (plain rules in brain/dump.mjs, no AI), choose Planner / Tasks / Inbox / Leave it. Overview box now saves a dump entry (was: straight to Inbox). theme/voicefab.js adds 🎤 when any text box is focused. sw lifehub-v147.
+- Family Hub (separate repo): picture routines, leave countdown, what's next, voice. Committed in the cloud copy (2880e39), not pushed.
+- Tests 867 passed, 0 failed. Phone-size browser check, no page errors. Voice not tried with a real microphone.
+- To go live: stage only brain/index.html brain/dump.mjs brain/dump-ui.mjs theme/voicefab.js index.html overview/index.html sw.js tests/brain-dump.test.mjs tests/copilot-shell.test.mjs PROGRESS.md.
+- Baton: free.
+
 ### 1/1/2027: Watercolour seasons, Overview days + shell jar, how-to and settings (Claude, cloud session; Jaimi asked to push)
 - New theme/ (season.js, reminders.js, panel.js, art/), overview/daykind.mjs + jar.mjs, cards on Overview, ❓ How to use and 🎨 Look & settings buttons, nudge calendar file, calm money home + season picker in Matthew's app (finance/partner-glue.js). sw lifehub-v146.
 - Family Hub (separate repo) got seasons, Help button and shared lists (6059eca, Pages green).

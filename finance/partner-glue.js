@@ -50,7 +50,7 @@ function pfCalmHtml(d,bills){
 }
 function pfHome(){try{return pfCalmHtml(pfHomeData(),(SHARED||{}).bills);}catch(e){return '';}}
 function pfSeason(v){try{localStorage.setItem('lifehub_season',v);}catch(e){}if(window.LHSeason&&LHSeason.apply)LHSeason.apply();pfOpenMore();}
-(function(){if(typeof document==='undefined'||!document.createElement||!document.head)return;const s=document.createElement('script');s.src='../theme/season.js';document.head.appendChild(s);})();
+(function(){if(typeof document==='undefined'||!document.createElement||!document.head)return;const s=document.createElement('script');s.src='../theme/season.js';document.head.appendChild(s);const v=document.createElement('script');v.type='module';v.src='../theme/voicefab.js';document.head.appendChild(v);})();
 function pfOpenHelp(title,body){$('sheet').innerHTML='<button class="close" onclick="closeSheet()">✕</button><h2>? '+esc(title)+'</h2><div class="card" style="margin-top:14px"><div style="line-height:1.65;color:var(--ink-soft)">'+esc(body)+'</div></div><button class="btn ghost" style="margin-top:10px" onclick="closeSheet();openPartnerHelp()">📖 Open the full Money guide</button>';openSheet();}
 /* Every card on Home gets a ? (cards that already have one keep it). */
 function pfAddHelp(){

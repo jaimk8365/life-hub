@@ -14,7 +14,7 @@
   .wrap{max-width:760px;margin:0 auto}
   h1{font-family:'Fraunces',serif;font-weight:600;font-size:24px;margin:2px 2px 10px}
   button{font-family:inherit;cursor:pointer;color:var(--ink)}
-  .seg{display:grid;grid-template-columns:1fr 1fr;gap:4px;background:var(--line-soft);border-radius:16px;padding:4px;margin:0 0 14px}
+  .seg{display:grid;grid-template-columns:1fr 1fr 1fr;gap:4px;background:var(--line-soft);border-radius:16px;padding:4px;margin:0 0 14px}
   .seg button{border:0;border-radius:12px;min-height:46px;background:transparent;font:800 15px inherit;font-family:inherit;color:var(--ink-soft)}.seg button.on{background:var(--card);color:var(--ink);box-shadow:0 2px 8px rgba(0,0,0,.07)}
   .flows{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:0 0 14px}
   .flow{border:1px solid var(--line);border-radius:22px;padding:16px 12px;background:var(--sun-soft);text-align:left;display:grid;gap:2px;min-height:112px}
@@ -65,6 +65,8 @@
 <div class="play" id="play" role="dialog" aria-modal="true" aria-live="polite"></div>
 <script type="module">
 import * as B from './core.mjs';
+import * as DU from './dump-ui.mjs';
+document.head.appendChild(Object.assign(document.createElement('style'), { textContent: DU.CSS }));
 const KJ = 'brain_journal_v1', KM = 'brain_menu_v1', KF = 'brain_fav_v1';
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -72,7 +74,7 @@ const todayISO = () => { const d = new Date(); return d.getFullYear() + '-' + St
 const nice = iso => new Date(iso + 'T12:00:00').toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short' });
 const read = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k) || 'null'); return v == null ? d : v; } catch { return d; } };
 const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { alert('That could not be saved. Storage may be full.'); return false; } };
-const st = { tab: 'journal', flow: null, feel: null, after: null, next: false };
+const st = { tab: 'dump', flow: null, feel: null, after: null, next: false };
 const supportHtml = () => `<div class="help">Too heavy to carry alone? Talk to someone now: ${B.SUPPORT.map(s => `<a href="tel:${s.tel}">${esc(s.n)} ${esc(s.say)}</a>`).join(' · ')}</div>`;
 
 /* ---------- journal ---------- */
@@ -111,7 +113,8 @@ function toolbox() {
 function draw() {
   const el = document.activeElement; if (el && el.matches && el.matches('textarea,input[type=text]') && document.getElementById('root').contains(el)) return;
   const today = todayISO();
-  document.getElementById('root').innerHTML = st.after ? afterHard() : st.flow ? flowStep() : `<h1>🧠 Brain</h1><div class="seg" role="group" aria-label="Section"><button type="button" class="${st.tab === 'journal' ? 'on' : ''}" data-tab="journal">📓 Journal</button><button type="button" class="${st.tab === 'tools' ? 'on' : ''}" data-tab="tools">🧰 Toolbox</button></div>${st.tab === 'journal' ? journalHome(today) : toolbox()}`;
+  document.getElementById('root').innerHTML = st.after ? afterHard() : st.flow ? flowStep() : `<h1>🧠 Brain</h1><div class="seg" role="group" aria-label="Section"><button type="button" class="${st.tab === 'dump' ? 'on' : ''}" data-tab="dump">🧠 Dump</button><button type="button" class="${st.tab === 'journal' ? 'on' : ''}" data-tab="journal">📓 Journal</button><button type="button" class="${st.tab === 'tools' ? 'on' : ''}" data-tab="tools">🧰 Toolbox</button></div>${st.tab === 'dump' ? DU.dumpHtml() : st.tab === 'journal' ? journalHome(today) : toolbox()}`;
+  if (!st.after && !st.flow && st.tab === 'dump') DU.afterDraw();
 }
 const redraw = () => { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); draw(); };
 
@@ -164,7 +167,7 @@ document.addEventListener('click', e => {
   if (d.flow) { st.next = false; st.flow = { kind: d.flow, i: 0, answers: {} }; redraw(); return window.scrollTo(0, 0); }
   if (d.feel) { st.feel = st.feel === d.feel ? null : d.feel; return redraw(); }
   if (d.fav) { write(KF, B.favToggle(read(KF, []), d.fav)); return redraw(); }
-  if (d.run) { const tool = B.TOOLS[d.run]; if (tool.kind === 'dump') { try { parent.show('overview'); } catch { alert('Open the Overview and use the Brain dump box.'); } return; } return RUN[tool.kind] && RUN[tool.kind](); }
+  if (d.run) { const tool = B.TOOLS[d.run]; if (tool.kind === 'dump') { st.tab = 'dump'; redraw(); return window.scrollTo(0, 0); } return RUN[tool.kind] && RUN[tool.kind](); }
   if ('done' in d) { st.after = null; st.tab = 'journal'; return redraw(); }
   if (d.unentry) { if (confirm('Remove this entry?')) { write(KJ, B.entryRemove(read(KJ, { entries: [] }), d.unentry)); redraw(); } return; }
   if (!st.flow) return;
@@ -179,6 +182,7 @@ document.addEventListener('submit', e => { const f = e.target; if (!f.dataset.me
 document.addEventListener('keydown', e => { if (e.key === 'Escape') stopPlay(); });
 window.addEventListener('storage', e => { if (!e.key || e.key.startsWith('brain_')) draw(); });
 window.brDraw = draw;
+DU.wire(redraw);
 draw();
 </script>
 </body>
