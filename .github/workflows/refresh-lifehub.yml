@@ -3,7 +3,7 @@ name: Refresh Life Hub
 on:
   workflow_dispatch:
   schedule:
-    - cron: '0 8,20 * * *'   # 6am & 6pm Brisbane (UTC+10) — free auto calendar refresh
+    - cron: '22 19-23,0-12 * * *'   # hourly, 5:22am to 10:22pm Brisbane (UTC+10); off the hour because GitHub is busiest then
 
 concurrency:
   group: lifehub-refresh
@@ -35,6 +35,12 @@ jobs:
         run: node --test tests/automation-refresh.test.mjs
 
       - name: Commit encrypted pages when changed
+        env:
+          HUB_KEY: ${{ secrets.HUB_KEY }}
+          CALENDAR_ICS_URLS: ${{ secrets.CALENDAR_ICS_URLS }}
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+          GOOGLE_REFRESH_TOKEN: ${{ secrets.GOOGLE_REFRESH_TOKEN }}
         run: |
           if git diff --quiet -- hub/index.html plan/index.html; then
             echo "No encrypted page changes to publish." >> "$GITHUB_STEP_SUMMARY"
@@ -44,5 +50,14 @@ jobs:
           git config user.email "actions@users.noreply.github.com"
           git add hub/index.html plan/index.html
           git commit -m "automated calendar and reminders refresh"
-          git push
+          # The reminders job may have saved first: start again from its copy, never overwrite it.
+          for try in 1 2 3; do
+            if git push; then ok=1; break; fi
+            git fetch origin main
+            git reset --hard origin/main
+            node tools/refresh-lifehub.mjs
+            git add hub/index.html plan/index.html
+            git diff --cached --quiet || git commit -m "automated calendar and reminders refresh"
+          done
+          [ "${ok:-}" = 1 ] || { echo "Could not save after 3 tries."; exit 1; }
           echo "Encrypted Life Hub pages refreshed successfully." >> "$GITHUB_STEP_SUMMARY"

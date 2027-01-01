@@ -4,6 +4,10 @@ Newest at the top. Keep each entry to a few lines.
 
 ## Hand-off (read this first)
 
+### 1/1/2027: Calendar refresh is hourly (PUSHED 1/1/2027)
+- .github/workflows/refresh-lifehub.yml: was 6am and 6pm Brisbane on the hour, and runs were landing 4 to 8 hours late. Now hourly at :22, 5:22am to 10:22pm (off the hour, when GitHub is less busy). If the reminders job saves first, it starts again from that copy (up to 3 tries), never overwrites it.
+- GitHub can still start runs late. Backup: .lifehub-backups/pre-hourly-calendar-20270101. Baton: free.
+
 ### 14/12 evening: Matthew's app — privacy review + 👨‍👩‍👧‍👦 Family tab (Claude, Family Hub chat) (staged; Jaimi commits + pushes from Terminal — auto mode blocked skipping the pre-commit hook, whose only failure is the Desktop-file test Claude's sandbox can't read)
 - Jaimi: review Matthew's "Our Money" and add a Family tab. Privacy rules to keep: Matthew never sees J Spendings / J Spending 2 / uBank / Zip / Latitude / Pay in 4; Jaimi doesn't see M Spending.
 - Review: finp_shared is built from a whitelist (SHARED_ACCT_IDS) plus PARTNER_PRIVATE_RE, so private accounts and BNPL are not sent. ✅ Two notes for Up next (not changed, Finance is another chat's area): (1) publishPartnerSnapshot's loanPayments uses every type:'loan' account, not SHARED_ACCT_IDS — fine today (house/land/car only) but a private loan account added later would show to Matthew; filter it like the rest. (2) finp_matthew (M Spending) travels in the same partner gist under PARTNER_FIXED_KEY, which Jaimi's Finance also holds; Jaimi's app just doesn't load it (whitelist). Real separation = a second key only in Matthew's page + a one-time move of his data. Needs Jaimi's approval.
