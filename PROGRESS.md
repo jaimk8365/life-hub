@@ -4,6 +4,12 @@ Newest at the top. Keep each entry to a few lines.
 
 ## Hand-off (read this first)
 
+### 1/1/2027 (late): brain dump, voice and Matthew's app PUSHED (Claude; Jaimi asked)
+- Life Hub and Family Hub (2880e39) are live, Pages green, live files checked match. Tests 867 passed, 0 failed.
+- Matthew's app checked in Chrome at phone size with sample data: money home, all views open, Family tab add reaches the inbox, 🎤 shows, season applies, no page errors. Fixed the Family tab heading squash. Not checked on Matthew's phone with real keys.
+- The "NOT committed" note below is out of date. Next: home automation linked to the family calendar.
+- Baton: free.
+
 ### 1/1/2027: Brain dump sorter + one voice button (Claude, cloud session; Jaimi OKd the push; Matthew's app also gets the 🎤 button)
 - Brain now opens on 🧠 Dump: timestamped entries, tick some, ✨ Make sense (plain rules in brain/dump.mjs, no AI), choose Planner / Tasks / Inbox / Leave it. Overview box now saves a dump entry (was: straight to Inbox). theme/voicefab.js adds 🎤 when any text box is focused. sw lifehub-v147.
 - Family Hub (separate repo): picture routines, leave countdown, what's next, voice. Committed in the cloud copy (2880e39), not pushed.
