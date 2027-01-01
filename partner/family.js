@@ -138,7 +138,7 @@
     const fresh = c.at && Date.now() - c.at <= MAX_AGE;
     if (c.at && !fresh) localStorage.removeItem(CACHE);
     const cal = fresh ? c.cal : null, people = cal ? cal.people : [];
-    let html = `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px"><h2 style="margin:0">👨‍👩‍👧‍👦 Family</h2><a class="btn" href="${HUB}" target="_blank" rel="noopener" style="text-decoration:none;padding:8px 12px;white-space:nowrap;font-size:13px">Family Hub ↗</a></div>`;
+    let html = `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px"><h2 style="margin:0;white-space:nowrap">👨‍👩‍👧‍👦 Family</h2><a class="btn" href="${HUB}" target="_blank" rel="noopener" style="width:auto;flex:none;margin:0;text-decoration:none;padding:8px 12px;white-space:nowrap;font-size:13px">Family Hub ↗</a></div>`;
     if (state.msg) html += card(`<b>${esc(state.msg)}</b>`, 'background:var(--t-good,#EAF5EE)');
     // add box
     html += card(`<div class="tiny" style="margin-bottom:6px">Add to the Family Hub</div>
