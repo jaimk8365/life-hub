@@ -30,7 +30,27 @@ function pfHomeData(){
   if(S.updatedAt){const t=Date.parse(S.updatedAt),ms=Date.now()-t,ago=FinDates.ago(t,Date.now());feed=ms<12*3600000?{state:'ok',title:'Shared numbers updated '+ago,sub:'These come from the main app.',canSync:false}:{state:'old',title:'Shared numbers last updated '+ago,sub:'They update when the main app is opened. Ask them to open it.',canSync:false};}
   return{today,account:'Shared',safe,alert,jars,goals,funds,files:null,feed,syncText:last?'Last transaction '+FinDates.countdownLabel(last,today):'Waiting for numbers'};
 }
-function pfHome(){try{return FinHome.homeHtml(pfHomeData());}catch(e){return '';}}
+/* Calm money home, the same order as the main app: safe to spend, one thing, coming up, saving for. Shared numbers only. */
+function pfComing(bills,today){
+  const end=new Date(today+'T12:00:00Z');end.setUTCDate(end.getUTCDate()+7);const last=end.toISOString().slice(0,10);
+  return (bills||[]).filter(b=>b&&b.active!==false&&/^\d{4}-\d{2}-\d{2}$/.test(b.nextDue||'')&&b.nextDue>=today&&b.nextDue<=last).sort((a,b)=>a.nextDue.localeCompare(b.nextDue));
+}
+function pfCalmHtml(d,bills){
+  const e=FinHome.esc,m=n=>'$'+Math.round(Math.abs(+n||0)).toLocaleString('en-AU'),coming=pfComing(bills,d.today),s=d.safe||{};
+  const day=iso=>iso===d.today?'Today':new Date(iso+'T12:00:00Z').toLocaleDateString('en-AU',{weekday:'short',day:'numeric',month:'short',timeZone:'UTC'});
+  const card=(label,title,body,extra)=>'<section class="fh-card" aria-label="'+label+'"'+(extra?' style="'+extra+'"':'')+'><div class="fh-h"><h2>'+title+'</h2></div>'+body+'</section>';
+  const safe=s.trusted?'<div style="font-family:Fredoka,system-ui,sans-serif;font-weight:600;font-size:38px;color:'+(s.safe>=0?'#1f7a4f':'#b23a2a')+'">'+(s.safe<0?'−':'')+m(s.safe)+'</div><p class="fh-note">For the next 7 days, after bills.</p>':'<p class="fh-note">'+e(s.note||'Waiting for the household numbers.')+'</p>';
+  const one=d.alert&&d.alert.count?'👀 '+d.alert.text:coming.length?'🧾 Check '+e(coming[0].name)+' is covered ('+day(coming[0].nextDue)+')':'✅ Nothing to do today. Enjoy it.';
+  const list=coming.length?coming.slice(0,6).map(b=>'<div style="display:flex;justify-content:space-between;gap:8px;padding:8px 0;border-top:1px solid rgba(21,56,77,.1)"><span><b>'+e(b.name)+'</b><small style="display:block;opacity:.75">'+day(b.nextDue)+'</small></span><b>'+m(b.amount)+'</b></div>').join(''):'<p class="fh-note">Nothing due in the next 7 days. 🎉</p>';
+  const saving=(d.goals||[]).concat(d.funds||[]).map(g=>{const pct=g.target>0?Math.min(100,Math.round(g.saved/g.target*100)):0;return '<div style="padding:6px 0"><div style="display:flex;justify-content:space-between;gap:8px"><b>'+e((g.emoji||'')+' '+g.name)+'</b><span>'+m(g.saved)+(g.target>0?' of '+m(g.target):'')+'</span></div><span class="fh-bar" style="display:block;margin-top:4px"><i style="width:'+pct+'%;background:#7cc6a4"></i></span></div>';}).join('')||'<p class="fh-note">No shared goals yet.</p>';
+  return '<div class="fh-home fh-calm">'+(d.feed?'<p class="fh-note">'+(d.feed.state==='ok'?'✅ ':'⚠️ ')+e(d.feed.title)+'</p>':'')
+    +card('Safe to spend','💵 Safe to spend',safe)+card('One thing to do','✅ One thing to do','<p style="font-size:16px;font-weight:700;margin:4px 0">'+one+'</p>','border:2px solid #9fd4b6')
+    +card('Coming up','🧾 Coming up · next 7 days',list)+card('Saving for','🎯 Saving for',saving)
+    +'<details class="fh-card"><summary style="font-weight:800;min-height:32px">❓ How to use this page</summary><ol><li>Read the big number: safe to spend.</li><li>Do the one thing.</li><li>Glance at what is coming up.</li><li>Tap Goals to add or change one. 👨‍👩‍👧‍👦 Family is in the menu.</li></ol></details></div>';
+}
+function pfHome(){try{return pfCalmHtml(pfHomeData(),(SHARED||{}).bills);}catch(e){return '';}}
+function pfSeason(v){try{localStorage.setItem('lifehub_season',v);}catch(e){}if(window.LHSeason&&LHSeason.apply)LHSeason.apply();pfOpenMore();}
+(function(){if(typeof document==='undefined'||!document.createElement||!document.head)return;const s=document.createElement('script');s.src='../theme/season.js';document.head.appendChild(s);})();
 function pfOpenHelp(title,body){$('sheet').innerHTML='<button class="close" onclick="closeSheet()">✕</button><h2>? '+esc(title)+'</h2><div class="card" style="margin-top:14px"><div style="line-height:1.65;color:var(--ink-soft)">'+esc(body)+'</div></div><button class="btn ghost" style="margin-top:10px" onclick="closeSheet();openPartnerHelp()">📖 Open the full Money guide</button>';openSheet();}
 /* Every card on Home gets a ? (cards that already have one keep it). */
 function pfAddHelp(){
@@ -53,10 +73,14 @@ function pfOpen(v,s){
 var PF_THEME_KEY='lifehub_fin_theme';
 function pfThemePref(){try{const v=localStorage.getItem(PF_THEME_KEY);return v==='day'||v==='dusk'?v:'auto';}catch(e){return 'auto';}}
 function pfSetTheme(v){try{if(v==='auto')localStorage.removeItem(PF_THEME_KEY);else localStorage.setItem(PF_THEME_KEY,v);}catch(e){}if(v==='auto')document.documentElement.removeAttribute('data-theme');else document.documentElement.setAttribute('data-theme',v);pfOpenMore();}
+function pfSeasonCard(){
+  let v='auto';try{v=localStorage.getItem('lifehub_season')||'auto';}catch(e){}
+  return '<div class="card"><h2 style="margin:0 0 6px">🐚 Season</h2><div class="pills" style="margin-bottom:0;flex-wrap:wrap">'+[['auto','Auto'],['summer','Summer'],['autumn','Autumn'],['winter','Winter'],['spring','Spring'],['off','Old look']].map(x=>'<button class="'+(v===x[0]?'on':'')+'" onclick="pfSeason(\''+x[0]+'\')">'+x[1]+'</button>').join('')+'</div></div>';
+}
 function pfOpenMore(){
   const v=pfThemePref(),b=(k,l)=>'<button class="'+(v===k?'on':'')+'" onclick="pfSetTheme(\''+k+'\')">'+l+'</button>';
   $('sheet').innerHTML='<button class="close" onclick="closeSheet()">✕</button><h2>More</h2><div class="sub">Everything in the app, in five groups</div>'+'<button type="button" class="btn dark" style="margin:6px 0 12px;width:100%" onclick="closeSheet();go(\'family\',document.querySelector(\'[data-v=family]\'))">👨‍👩‍👧‍👦 Family: calendar, kids &amp; shopping</button>'+FinHome.everythingHtml('partner')
-   +'<div class="card"><h2 style="margin:0 0 6px">🌊 Appearance</h2><p class="f">Auto follows your device (Day by day, Dusk at night). This only changes this device.</p><div class="pills" style="margin-bottom:0">'+b('auto','Auto')+b('day','Day')+b('dusk','Dusk')+'</div></div>';
+   +'<div class="card"><h2 style="margin:0 0 6px">🌊 Appearance</h2><p class="f">Auto follows your device (Day by day, Dusk at night). This only changes this device.</p><div class="pills" style="margin-bottom:0">'+b('auto','Auto')+b('day','Day')+b('dusk','Dusk')+'</div></div>'+pfSeasonCard();
   openSheet();
 }
 function pfNavInit(){if(document.getElementById('finNav'))return;document.body.insertAdjacentHTML('afterbegin',FinHome.navHtml('partner'));document.body.classList.add('fin-redesign','fin-partner');}

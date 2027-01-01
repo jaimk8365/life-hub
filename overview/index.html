@@ -54,6 +54,8 @@
   .aim{border:1px solid var(--line);background:var(--paper);border-radius:999px;min-height:32px;padding:0 10px;font:800 12.5px inherit;font-family:inherit;color:var(--ink);cursor:pointer;margin-left:6px}
   .bar u.warn{background:#E6B855}.bar u.hit{background:#3F7D5C}
   .pat{display:grid;grid-template-columns:30px minmax(0,1fr);gap:8px;padding:9px 2px;border-top:1px solid var(--line-soft)}.pat:first-of-type{border-top:0}.pat i{font-style:normal;font-size:20px;text-align:center}.pat b{font-size:14.5px}
+.dks{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}.dk{border:0;border-radius:14px;background:var(--line-soft);padding:6px 0;font-family:inherit;color:var(--ink);cursor:pointer;display:flex;flex-direction:column;align-items:center;min-height:68px}.dk.on{background:#D9F7F1}.dk small{font-size:11px;font-weight:800}.dk b{font-size:16px}.dk i{font-style:normal}
+  .jarrow{display:flex;gap:14px;align-items:center;margin-bottom:8px}.jar{position:relative;width:132px;height:154px;flex:none}.jar img{position:absolute;width:23%}.jar img.glass{inset:0;width:100%;height:100%}.jarn{font:600 34px 'Fraunces',serif}
 </style>
 <link rel="stylesheet" href="../theme-jaimi.css" />
 </head>
@@ -63,7 +65,10 @@
   <div class="seg" id="seg" role="group" aria-label="Today or this week"></div>
   <div class="grid" id="root" aria-live="polite"></div>
 </div>
+<script src="../plan/qld-holidays.js"></script>
 <script type="module">
+import * as Kind from './daykind.mjs';
+import * as Jar from './jar.mjs';
 import * as Day from '../plan/core.mjs';
 import { snapshot, weatherView, dumpToInbox, weekReview, WEATHER_URL } from './core.mjs';
 import { due as plantsDue } from '../plants/core.mjs';
@@ -131,6 +136,20 @@ function weekHtml(today) {
     + card('❤️ Your body, daily average', `<div class="chips">${stat('👟', num(w.steps), 'steps', 'health')}${stat('😴', w.sleep == null ? '—' : w.sleep.toFixed(1), 'h sleep', 'health')}${stat('🏃', num(w.move), 'min', 'health')}</div>`)
     + card('👀 Coming up', `<div class="chips">${stat('📋', w.due, 'due in 7 days', 'admin')}${stat('🛍️', w.ready, 'to decide', 'wish')}</div>`);
 }
+/* ---------- Your days (school, holidays, your leave) and the shell jar ---------- */
+function daysHtml(today) {
+  const events = read('lhcache_cal_v1', []), H = window.QLDHolidays;
+  const strip = Kind.week(today, events, H).map(d => `<button type="button" class="dk${d.iso === today ? ' on' : ''}" data-go="plan" data-date="${d.iso}" aria-label="${esc(new Date(d.iso + 'T12:00:00').toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric' }) + ', ' + d.words)}"><small>${esc(new Date(d.iso + 'T12:00:00').toLocaleDateString('en-AU', { weekday: 'short' }))}</small><b>${+d.iso.slice(8)}</b><i aria-hidden="true">${d.icon}</i></button>`).join('');
+  const tips = Kind.suggestions({ today, events, blocks: read('plan_blocks', []), admin: itemsOf(read('la_items', [])), inbox: itemsOf(read('cp_inbox_v1', [])).length, H });
+  return `<div class="dks">${strip}</div><div class="none">Today: ${esc(Kind.dayInfo(today, events, H).words)}</div><div class="top">${tips.map(t => `<div><b aria-hidden="true">${t.icon}</b><span>${esc(t.text)}</span></div>`).join('')}</div>`;
+}
+function jarHtml(today) {
+  const act = Jar.activity({ done: read('plan_done', {}), habits: read('cp_habits_v1', null), homeLog: read('home_log', []), visits: read('fin_ontrack_days_v1', []) });
+  const n = Jar.shellsOn(act, today), modes = Jar.readModes(localStorage.getItem(Jar.K_STREAKS)), kinds = ['scallop', 'starfish', 'gold', 'blueshell', 'nautilus', 'conch', 'dollar'];
+  const shells = Array.from({ length: Math.min(n, 16) }, (_, i) => `<img src="../theme/art/${kinds[i % 7]}.png" alt="" style="left:${16 + (i % 4) * 21 + (Math.floor(i / 4) % 2) * 6}%;bottom:${5 + Math.floor(i / 4) * 15}%;transform:rotate(${(i * 47) % 50 - 25}deg)">`).join('');
+  const streaks = Jar.AREAS.map(([k, name]) => { const v = Jar.streak(act[k], today, modes[k], k === 'money'); return v === null ? '' : `<span class="chip${v ? ' on' : ''}">${esc(name)} <strong>${v}</strong> ${k === 'money' ? 'wk' : 'day' + (v === 1 ? '' : 's')}</span>`; }).join('');
+  return `<div class="jarrow"><div class="jar">${shells}<img class="glass" src="../theme/art/jar.png" alt="Shell jar"></div><div><b class="jarn">${n}</b><div class="none">${n === 1 ? 'shell' : 'shells'} today. One for every tick.</div></div></div><div class="chips">${streaks || '<span class="none">Streaks are off</span>'}</div>`;
+}
 function draw() {
   const typing = listening || (document.activeElement && document.activeElement.matches && document.activeElement.matches('#dump textarea')); if (typing) return; // never redraw under your typing or talking
   const today = todayISO(), now = new Date(), nowMin = now.getHours() * 60 + now.getMinutes();
@@ -143,6 +162,8 @@ function draw() {
   const forYou = lastNudges.length || nudgeSaid ? `<section class="ov wide"><h2>💡 For you${qBtn('nudges')}</h2>${forYouHtml(lastNudges)}</section>` : '';
   document.getElementById('root').innerHTML =
     card('🎯 Right now', 'cp:now', Day.nowNextHtml(s.nowNext, { esc, nowMin, at: Date.now() }) + `<div class="chips" style="margin-top:10px"><button type="button" class="chip" data-go="plan"><strong>${s.day.done}/${s.day.total}</strong> today</button><button type="button" class="chip" data-go="cp:inbox">📥 <strong>${s.counts.inbox}</strong> inbox</button><button type="button" class="chip" data-go="tasks">✅ <strong>${s.counts.tasks}</strong> tasks</button>${plantJobs === null ? '' : `<button type="button" class="chip${plantJobs ? '' : ' on'}" data-go="plants">🪴 <strong>${plantJobs}</strong> plants</button>`}<button type="button" class="chip" data-go="finance">💰 Money</button></div>`, 'wide')
+    + card('🗓️ Your days', 'plan', daysHtml(today), 'wide')
+    + card('🐚 Shell jar', '', jarHtml(today), 'wide')
     + forYou
     + card(s.top3From === 'week' ? '⭐ Top 3 this week' : '⭐ Top 3 today', 'cp:now', s.top3.length ? `<div class="top">${s.top3.map((t, n) => `<div class="${t.done ? 'done' : ''}"><b>${n + 1}</b><span>${esc(t.title)}</span></div>`).join('')}</div>` : '<div class="none">Nothing urgent. Pick your three on Now.</div>')
     + card('🧠 Brain dump', 'cp:inbox', `<form class="dump" id="dump"><button type="button" id="dumpMic" style="border:0;border-radius:14px;min-width:52px;background:var(--sun-soft,#FFF3C4);font-size:22px;cursor:pointer" aria-label="Speak instead of typing">🎤</button><textarea name="text" placeholder="Get it out of your head. One thought per line." aria-label="Brain dump">${esc(draft)}</textarea><button type="submit" aria-label="Park these thoughts">＋</button></form><div class="said" id="said" role="status">${esc(said)}</div>`)

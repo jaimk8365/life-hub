@@ -1,6 +1,8 @@
 /* Life Hub service worker — network-first with offline fallback to cache. */
-const CACHE = 'lifehub-v145';
+const CACHE = 'lifehub-v146';
 const PRECACHE = [
+  './theme/season.js', './theme/panel.js', './theme/reminders.js', './overview/daykind.mjs', './overview/jar.mjs',
+  './theme/art/autumn.jpg', './theme/art/blueshell.png', './theme/art/bluestar.png', './theme/art/conch.png', './theme/art/coral.png', './theme/art/dollar.png', './theme/art/frangipani.png', './theme/art/gold.png', './theme/art/hibiscus.png', './theme/art/jar.png', './theme/art/jelly.png', './theme/art/nautilus.png', './theme/art/oyster.png', './theme/art/paper.jpg', './theme/art/plumeria.png', './theme/art/scallop.png', './theme/art/spring.jpg', './theme/art/starfish.png', './theme/art/summer.jpg', './theme/art/sun.png', './theme/art/turtle.png', './theme/art/winter.jpg',
   './finance/bulk-storage.js', './finance/recovery.html', './finance/recovery.js', './finance/app.html', './finance/standalone.js', './finance/pocketsmith-client.js', './finance/pocketsmith-import.js', './finance/manifest.webmanifest',
   './', './index.html', './manifest.webmanifest', './sync.js', './theme-jaimi.css', './theme-matthew.css',
   './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png',
